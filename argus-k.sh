@@ -1,6 +1,6 @@
 #!/bin/sh
 # ============================================================================
-# argus-k.sh  (v5.8.23)
+# argus-k.sh  (v5.8.24)
 # BusyBox ash / KeeneticOS + Entware.
 #
 # Argus-K — автоматическое управление Xray на роутерах Keenetic
@@ -83,11 +83,19 @@ TEST_HTTP_PORT="11888"
 ARGUS_FILE="/opt/etc/argus-k.sh"
 CONFIG_DIR="/opt/etc/xray/configs"
 XRAY_BIN=$(command -v xray || echo "/opt/sbin/xray")
-# Геоданные (geoip.dat/geosite.dat) Xray ищет по XRAY_LOCATION_ASSET,
-# затем рядом с бинарником. Ставим явно, чтобы xray находил их
-# независимо от рабочей директории процесса.
+# Геоданные (geoip.dat/geosite.dat). Xray ищет их по XRAY_LOCATION_ASSET,
+# а если переменная не задана — стандартным поиском (рядом с бинарником,
+# FHS-каталоги, рабочая директория).
+#
+# ВАЖНО: задаём XRAY_LOCATION_ASSET ТОЛЬКО если файлы реально лежат в этом
+# каталоге. Иначе мы перебили бы стандартный поиск Xray и сломали запуск
+# у тех, у кого геоданные уже стоят в другом месте (например, /opt/sbin/
+# или /opt/etc/xray/). Безусловный export ломал Xray после обновления на
+# роутерах, где /opt/share/xray ещё пуст.
 XRAY_ASSET_DIR="${XRAY_ASSET_DIR:-/opt/share/xray}"
-export XRAY_LOCATION_ASSET="$XRAY_ASSET_DIR"
+if [ -s "$XRAY_ASSET_DIR/geoip.dat" ] || [ -s "$XRAY_ASSET_DIR/geosite.dat" ]; then
+    export XRAY_LOCATION_ASSET="$XRAY_ASSET_DIR"
+fi
 IPT_BIN="/opt/sbin/iptables"
 [ -x "$IPT_BIN" ] || IPT_BIN=$(command -v iptables || echo "/opt/sbin/iptables")
 IPSET_BIN="/opt/sbin/ipset"
@@ -1948,7 +1956,7 @@ send_tg "🟢 Argus-K запущен (конфиг: $(basename "$CURRENT_CONFIG"
 start_background_monitor
 start_tg_poller
 
-log "=== Argus-K запущен (v5.8.23) ==="
+log "=== Argus-K запущен (v5.8.24) ==="
 sleep 10
 
 STATE="UNKNOWN"
