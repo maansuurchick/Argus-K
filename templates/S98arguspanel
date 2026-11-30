@@ -21,8 +21,16 @@ case "$1" in
             echo "Панель не настроена: задайте PANEL_PASSWORD в $PANEL_CONF"; exit 1
         fi
         # зачищаем старый инстанс, если остался
+        pkill lighttpd 2>/dev/null
         pkill -f "argus-k-panel/lighttpd.conf" 2>/dev/null
         sleep 1
+        if [ ! -f "$DOCROOT/cgi-bin/argus-k-panel.cgi" ]; then
+            echo "ОШИБКА: файл панели не найден: $DOCROOT/cgi-bin/argus-k-panel.cgi"
+            echo "Установите его:"
+            echo "  curl -fsSL -o $DOCROOT/cgi-bin/argus-k-panel.cgi https://raw.githubusercontent.com/maansuurchick/argus-k/main/panel/argus-k-panel.cgi"
+            echo "  chmod +x $DOCROOT/cgi-bin/argus-k-panel.cgi"
+            exit 1
+        fi
         SERVER=""
         if command -v lighttpd >/dev/null 2>&1; then
             SERVER="lighttpd"
@@ -58,6 +66,7 @@ EOF
         ;;
     stop)
         [ -f "$PIDFILE" ] && kill "$(cat "$PIDFILE")" 2>/dev/null
+        pkill lighttpd 2>/dev/null
         pkill -f "argus-k-panel/lighttpd.conf" 2>/dev/null
         pkill -f "uhttpd.*:$PORT" 2>/dev/null
         pkill -f "busybox httpd.*:$PORT" 2>/dev/null
