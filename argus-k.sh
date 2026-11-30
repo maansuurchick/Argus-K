@@ -681,6 +681,9 @@ test_config_liveness() {
     local src="$1"
     json_replace_key "$src" "$TEST_CONFIG_FILE" "inbounds" "$TEST_INBOUNDS"
     [ ! -s "$TEST_CONFIG_FILE" ] && { log "test: $(basename "$src") -> ошибка подготовки"; return 1; }
+    # Восстанавливаем api-inbound (теряется при замене inbound), иначе Xray
+    # упадёт на поле "api" тестового конфига.
+    ensure_stats_api "$TEST_CONFIG_FILE"
     > "$TEST_ERROR_LOG"
     $XRAY_BIN run -c "$TEST_CONFIG_FILE" 2>"$TEST_ERROR_LOG" >/dev/null &
     local test_pid=$!
@@ -1981,6 +1984,13 @@ if [ "$SPLIT_ROUTING_ENABLED" = "yes" ]; then
         inject_split_routing "$f"
     done
 fi
+
+# Включаем Stats API Xray во всех конфигах (идемпотентно) — для счётчиков
+# трафика в веб-панели. Без этого существующие конфиги получили бы stats
+# только после следующей перекачки подписки.
+for f in $(get_config_list); do
+    ensure_stats_api "$f"
+done
 
 if [ -z "$CURRENT_CONFIG" ] || [ ! -f "$CURRENT_CONFIG" ]; then
     if ! initial_quick_scan; then
