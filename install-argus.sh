@@ -174,6 +174,27 @@ for pkg_cmd in "jq:jq" "curl:curl" "ipset:ipset"; do
     fi
 done
 
+# Геоданные Xray: geoip.dat и geosite.dat обязательны, если в конфиге
+# есть маршрутизация по geosite:/geoip:. Если их нет, качаем полную базу
+# XTLS/Xray-rules-dat (больше категорий, чем lite из архива Xray-core).
+ensure_geodata() {
+    mkdir -p /opt/share/xray
+    local d
+    for d in geoip geosite; do
+        [ -s "/opt/share/xray/$d.dat" ] && continue
+        echo "Скачиваю $d.dat..."
+        if curl -fsSL --connect-timeout 15 --max-time 180 \
+            "https://github.com/XTLS/Xray-rules-dat/releases/latest/download/$d.dat" \
+            -o "/opt/share/xray/$d.dat" 2>/dev/null && [ -s "/opt/share/xray/$d.dat" ]; then
+            echo "OK $d.dat"
+        else
+            echo "  не удалось скачать $d.dat"
+            rm -f "/opt/share/xray/$d.dat"
+        fi
+    done
+    [ -s /opt/share/xray/geoip.dat ] && [ -s /opt/share/xray/geosite.dat ]
+}
+
 if ! command -v xray >/dev/null 2>&1 && [ ! -x /opt/sbin/xray ]; then
     echo "Устанавливаю Xray..."
     opkg install xray-core >/dev/null 2>&1 || true
@@ -197,6 +218,11 @@ if ! command -v xray >/dev/null 2>&1 && [ ! -x /opt/sbin/xray ]; then
             unzip -o "$TMPD/x.zip" -d "$TMPD" >/dev/null
             mv "$TMPD/xray" /opt/sbin/xray
             chmod +x /opt/sbin/xray
+            # Геоданные из того же архива — без них Xray не стартует
+            # на конфигах с правилами geosite:/geoip: (типично для Happ).
+            mkdir -p /opt/share/xray
+            [ -f "$TMPD/geoip.dat" ] && mv "$TMPD/geoip.dat" /opt/share/xray/geoip.dat
+            [ -f "$TMPD/geosite.dat" ] && mv "$TMPD/geosite.dat" /opt/share/xray/geosite.dat
         else
             echo "  не удалось скачать Xray с GitHub"
             rm -rf "$TMPD"
@@ -209,6 +235,13 @@ if command -v xray >/dev/null 2>&1 || [ -x /opt/sbin/xray ]; then
 else
     echo "MISS Xray"
     FAILED=$((FAILED + 1))
+fi
+
+# Геоданные обязательны для старта Xray на подписках с geosite:/geoip:.
+if ensure_geodata; then
+    echo "OK geodata (geoip.dat/geosite.dat)"
+else
+    echo "WARN geodata не установлена — Xray может не стартовать на конфигах с geosite:/geoip:"
 fi
 
 if [ "$FAILED" -gt 0 ]; then
@@ -994,7 +1027,7 @@ ESC_WAN_IF=$(sed_escape_repl "$WAN_IF")
 ESC_LOCAL_NET=$(sed_escape_repl "$LOCAL_NET")
 ESC_ROUTER_IP=$(sed_escape_repl "$ROUTER_IP")
 
-[ ! -f "$CONF" ] && touch "$CONF"
+[ ! -f "$CONF" ] && { touch "$CONF"; chmod 600 "$CONF"; }
 sed -i \
   -e "s|^TG_TOKEN=.*|TG_TOKEN=\"$ESC_TG_TOKEN\"|" \
   -e "s|^TG_CHAT_IDS=.*|TG_CHAT_IDS=\"$ESC_TG_CHAT_IDS\"|" \
@@ -1011,6 +1044,9 @@ sed -i \
   -e "s|^LOCAL_NET=.*|LOCAL_NET=\"$ESC_LOCAL_NET\"|" \
   -e "s|^ROUTER_IP=.*|ROUTER_IP=\"$ESC_ROUTER_IP\"|" \
   "$CONF"
+# BusyBox sed -i пересоздаёт файл и может сбросить права — восстанавливаем.
+# В conf лежит TG_TOKEN, поэтому файл должен быть недоступен другим.
+chmod 600 "$CONF"
 chmod +x "$FILE"
 
 if sh -n "$FILE" 2>/dev/null; then

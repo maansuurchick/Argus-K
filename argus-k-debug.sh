@@ -47,6 +47,14 @@ for cmd in jq curl ipset xray; do
         ERRORS=$((ERRORS+1))
     fi
 done
+for d in geoip geosite; do
+    if [ -s "/opt/share/xray/$d.dat" ] || [ -s "/opt/sbin/$d.dat" ]; then
+        ok "$d.dat"
+    else
+        err "$d.dat не найден — Xray может не стартовать"
+        ERRORS=$((ERRORS+1))
+    fi
+done
 
 hdr "3. Основной скрипт"
 if [ -f "$ARGUS_FILE" ]; then

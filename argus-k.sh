@@ -1,6 +1,6 @@
 #!/bin/sh
 # ============================================================================
-# argus-k.sh  (v5.8.18)
+# argus-k.sh  (v5.8.21)
 # BusyBox ash / KeeneticOS + Entware.
 #
 # Argus-K — автоматическое управление Xray на роутерах Keenetic
@@ -82,6 +82,11 @@ TEST_HTTP_PORT="11888"
 ARGUS_FILE="/opt/etc/argus-k.sh"
 CONFIG_DIR="/opt/etc/xray/configs"
 XRAY_BIN=$(command -v xray || echo "/opt/sbin/xray")
+# Геоданные (geoip.dat/geosite.dat) Xray ищет по XRAY_LOCATION_ASSET,
+# затем рядом с бинарником. Ставим явно, чтобы xray находил их
+# независимо от рабочей директории процесса.
+XRAY_ASSET_DIR="${XRAY_ASSET_DIR:-/opt/share/xray}"
+export XRAY_LOCATION_ASSET="$XRAY_ASSET_DIR"
 IPT_BIN="/opt/sbin/iptables"
 [ -x "$IPT_BIN" ] || IPT_BIN=$(command -v iptables || echo "/opt/sbin/iptables")
 IPSET_BIN="/opt/sbin/ipset"
@@ -108,6 +113,9 @@ BG_MONITOR_INTERVAL="${BG_MONITOR_INTERVAL:-900}"
 WHITELIST_CACHE_TTL="${WHITELIST_CACHE_TTL:-10}"
 WHITELIST_CACHE_TTL_ON="${WHITELIST_CACHE_TTL_ON:-10}"
 WHITELIST_CONFIRM_SECONDS="${WHITELIST_CONFIRM_SECONDS:-20}"
+# Выход из WHITELIST (-> OPEN) подтверждаем дольше, чем вход: ложный
+# выход выключает редирект и обрубает клиентов, ложный вход почти безвреден.
+WHITELIST_EXIT_CONFIRM_SECONDS="${WHITELIST_EXIT_CONFIRM_SECONDS:-60}"
 TELEGRAM_IPS_TTL="${TELEGRAM_IPS_TTL:-43200}"
 CONFIG_UPDATE_INTERVAL="${CONFIG_UPDATE_INTERVAL:-86400}"
 CONFIG_RETRY_BACKOFF="${CONFIG_RETRY_BACKOFF:-300}"
@@ -136,6 +144,22 @@ LAST_ATTEMPT_FILE="$STATE_DIR/last_config_attempt.txt"
 
 LIVE_CONFIGS_FILE="/tmp/argus-k-live_configs.txt"
 TELEGRAM_IPS_FILE="/tmp/argus-k-telegram_ips.txt"
+
+# Блокировка списка живых конфигов. Его обновляют и фоновый монитор,
+# и полное сканирование из главного цикла — без блокировки они могли
+# бы перезаписывать результат друг друга. mkdir атомарен и в BusyBox.
+live_list_lock() {
+    local i=0
+    while ! mkdir "$STATE_DIR/live_list.lock" 2>/dev/null; do
+        i=$((i + 1))
+        [ "$i" -ge 120 ] && return 1
+        sleep 1
+    done
+    return 0
+}
+live_list_unlock() {
+    rmdir "$STATE_DIR/live_list.lock" 2>/dev/null
+}
 
 PIDFILE="$STATE_DIR/argus-k.pid"
 MAIN_XRAY_PIDFILE="$STATE_DIR/xray_main.pid"
@@ -640,7 +664,7 @@ test_config_liveness() {
 
 scan_configs_liveness() {
     local list=$(get_config_list)
-    local tmp_live="$STATE_DIR/live_configs.tmp"
+    local tmp_live="$STATE_DIR/live_configs.scan.$$"
     > "$tmp_live"
     OLD_IFS="$IFS"; IFS='
 '
@@ -649,7 +673,13 @@ scan_configs_liveness() {
         test_config_liveness "$f" && echo "$f" >> "$tmp_live"
     done
     IFS="$OLD_IFS"
-    mv "$tmp_live" "$LIVE_CONFIGS_FILE"
+    if live_list_lock; then
+        mv "$tmp_live" "$LIVE_CONFIGS_FILE"
+        live_list_unlock
+    else
+        log "WARNING: блокировка списка живых занята, обновление отложено"
+        rm -f "$tmp_live"
+    fi
     log "Фоновая проверка завершена: $(wc -l < "$LIVE_CONFIGS_FILE" 2>/dev/null) живых конфигов"
 }
 
@@ -657,7 +687,7 @@ initial_quick_scan() {
     log "Стартовое сканирование всех конфигов..."
     local list=$(get_config_list)
     [ -z "$list" ] && { log "FATAL: конфиги не найдены"; return 1; }
-    local tmp_live="$STATE_DIR/live_configs.tmp"
+    local tmp_live="$STATE_DIR/live_configs.init.$$"
     > "$tmp_live"
     OLD_IFS="$IFS"; IFS='
 '
@@ -665,7 +695,12 @@ initial_quick_scan() {
         test_config_liveness "$f" && echo "$f" >> "$tmp_live"
     done
     IFS="$OLD_IFS"
-    mv "$tmp_live" "$LIVE_CONFIGS_FILE"
+    if live_list_lock; then
+        mv "$tmp_live" "$LIVE_CONFIGS_FILE"
+        live_list_unlock
+    else
+        rm -f "$tmp_live"
+    fi
     local first_live=$(head -1 "$LIVE_CONFIGS_FILE" 2>/dev/null)
     if [ -n "$first_live" ]; then
         CURRENT_CONFIG="$first_live"
@@ -798,7 +833,7 @@ background_monitor() {
         log "Фоновое сканирование: с позиции $cursor из $total (бюджет $MAX_CONFIGS_PER_SCAN)"
         local checked=0
         local idx=0
-        local tmp_live="$STATE_DIR/live_configs.tmp"
+        local tmp_live="$STATE_DIR/live_configs.bg.$$"
         local checked_file="$STATE_DIR/checked_this_pass.tmp"
         : > "$tmp_live"
         : > "$checked_file"
@@ -817,12 +852,20 @@ background_monitor() {
         local new_cursor=$((cursor + checked))
         [ "$new_cursor" -ge "$total" ] && new_cursor=0
         echo "$new_cursor" > "$scan_cursor_file"
-        # Вычитаем из старого списка всё проверенное в этом проходе
-        if [ -f "$LIVE_CONFIGS_FILE" ]; then
-            grep -vFxf "$checked_file" "$LIVE_CONFIGS_FILE" >> "$tmp_live" 2>/dev/null
+        # Вычитаем из старого списка всё проверенное в этом проходе.
+        # Запись LIVE_CONFIGS_FILE под блокировкой: полное сканирование
+        # из главного цикла не должно перезаписать список, пока мы
+        # читаем из него старый результат.
+        if live_list_lock; then
+            if [ -f "$LIVE_CONFIGS_FILE" ]; then
+                grep -vFxf "$checked_file" "$LIVE_CONFIGS_FILE" >> "$tmp_live" 2>/dev/null
+            fi
+            sort -u "$tmp_live" | sed '/^$/d' > "$LIVE_CONFIGS_FILE.tmp"
+            mv "$LIVE_CONFIGS_FILE.tmp" "$LIVE_CONFIGS_FILE"
+            live_list_unlock
+        else
+            log "WARNING: блокировка списка живых занята, пропускаю запись"
         fi
-        sort -u "$tmp_live" | sed '/^$/d' > "$LIVE_CONFIGS_FILE.tmp"
-        mv "$LIVE_CONFIGS_FILE.tmp" "$LIVE_CONFIGS_FILE"
         log "Фоновое сканирование: проверено $checked, курсор $new_cursor/$total, живых $(wc -l < "$LIVE_CONFIGS_FILE" 2>/dev/null)"
     done
 }
@@ -1279,7 +1322,11 @@ is_public_internet_reachable() {
         [ -f "$f" ] || continue
         rc=$(cat "$f" 2>/dev/null)
         [ -z "$rc" ] && continue
-        if [ "$rc" != "7" ] && [ "$rc" != "28" ]; then
+        # Канарейка считается доступной ТОЛЬКО при rc=0 (TLS-рукопожатие
+        # реально состоялось). Раньше "жив" было всё, кроме rc=7/28, и
+        # RST/мусор от оператора в белом списке (rc=35/52/56) ложно
+        # читались как "интернет открыт" -> ложный переход в OPEN.
+        if [ "$rc" = "0" ]; then
             alive=1
             break
         fi
@@ -1446,8 +1493,57 @@ z2k_status() {
     esac
 }
 
+# ============================ YANDEX DNS FALLBACK ============================
+YANDEX_DNS="${YANDEX_DNS:-77.88.8.8}"
+RCI="${RCI:-http://localhost:79/rci}"
+
+_rci_dns_present() {
+    curl -s --connect-timeout 5 --max-time 10 \
+         "$RCI/show/ip/name-server" 2>/dev/null | grep -q "$YANDEX_DNS"
+}
+
+# Инварианты:
+#  1) Запись добавляется ТОЛЬКО в running-config и НЕ сохраняется во флеш
+#     (system/configuration/save не вызываем): это временная запись на
+#     время белого списка. Иначе каждый флап состояния = запись во флеш,
+#     а после падения скрипта/перезагрузки в конфиге навсегда оставался бы
+#     лишний DNS. Running-config применяется сразу.
+#  2) Маркер YANDEX_DNS_MARK ставится, только если запись добавили МЫ.
+#     Если 77.88.8.8 уже был в списке у пользователя — не трогаем его и
+#     не удаляем при выходе из белого списка.
+YANDEX_DNS_MARK="$STATE_DIR/yandex_dns_added"
+
+add_yandex_dns() {
+    if _rci_dns_present; then
+        log "add_yandex_dns: $YANDEX_DNS уже в списке"
+        return 0
+    fi
+    curl -s --connect-timeout 5 --max-time 10 \
+         "$RCI/ip/name-server" -H "Content-Type: application/json" \
+         -d "{\"address\":\"$YANDEX_DNS\"}" >/dev/null 2>&1
+    if _rci_dns_present; then
+        : > "$YANDEX_DNS_MARK"
+        log "add_yandex_dns: добавлен $YANDEX_DNS (только running-config)"
+    else
+        log "WARNING: add_yandex_dns: не удалось добавить $YANDEX_DNS через RCI"
+    fi
+}
+
+remove_yandex_dns() {
+    # Удаляем только то, что добавили сами.
+    [ -f "$YANDEX_DNS_MARK" ] || return 0
+    if _rci_dns_present; then
+        curl -s --connect-timeout 5 --max-time 10 \
+             "$RCI/ip/name-server" -H "Content-Type: application/json" \
+             -d "{\"address\":\"$YANDEX_DNS\",\"no\":true}" >/dev/null 2>&1
+        log "remove_yandex_dns: удалён $YANDEX_DNS"
+    fi
+    rm -f "$YANDEX_DNS_MARK"
+}
+
 emergency_cleanup() {
     log "Emergency cleanup"
+    remove_yandex_dns
     kill_main_xray
     clear_xray_rules
     z2k_start
@@ -1679,11 +1775,13 @@ TG-туннель: $( [ "$TG_TUNNEL_ENABLED" = "yes" ] && echo "🟢 вкл" || 
                 ;;
             /on)
                 MANUAL_MODE=1; MANUAL_PROXY="on"; save_manual_mode; save_manual_proxy
+                add_yandex_dns
                 enable_redirect; z2k_stop
                 send_tg "🔒 Argus-K: ручной режим, прокси включен."
                 ;;
             /off)
                 MANUAL_MODE=1; MANUAL_PROXY="off"; save_manual_mode; save_manual_proxy
+                remove_yandex_dns
                 disable_redirect; z2k_start
                 send_tg "🔓 Argus-K: ручной режим, прокси выключен."
                 ;;
@@ -1758,7 +1856,9 @@ for p in $(ps | grep -E "argus-k\.sh" | grep -v grep | awk '{print $1}'); do
     [ "$p" = "$SELF" ] && continue
     kill -9 "$p" 2>/dev/null
 done
-for p in $(ps | grep -E "xray run" | grep -v grep | awk '{print $1}'); do
+# Убиваем только Xray-процессы Argus-K (конфиги лежат в /tmp/argus-k/...).
+# Чужой Xray (например, Xkeen) не трогаем — Argus-K может жить рядом с ним.
+for p in $(ps | grep -E "xray run -c .*argus-k" | grep -v grep | awk '{print $1}'); do
     kill -9 "$p" 2>/dev/null
 done
 sleep 2
@@ -1847,7 +1947,7 @@ send_tg "🟢 Argus-K запущен (конфиг: $(basename "$CURRENT_CONFIG"
 start_background_monitor
 start_tg_poller
 
-log "=== Argus-K запущен (v5.8.18) ==="
+log "=== Argus-K запущен (v5.8.21) ==="
 sleep 10
 
 STATE="UNKNOWN"
@@ -1887,6 +1987,7 @@ while true; do
             STATE="MANUAL"
         fi
     else
+        SKIP_SAMPLE=0
         if ! is_link_up; then
             NEW_STATE="LINK_DOWN"
         else
@@ -1894,7 +1995,7 @@ while true; do
             case "$WL_STATE" in
                 on)  NEW_STATE="WHITELIST" ;;
                 off) NEW_STATE="OPEN" ;;
-                *)   NEW_STATE="$STATE" ;;
+                *)   NEW_STATE="$STATE"; SKIP_SAMPLE=1 ;;
             esac
         fi
 
@@ -1909,22 +2010,27 @@ while true; do
                 log "Кандидат на смену состояния: $NEW_STATE (подтверждаю $WHITELIST_CONFIRM_SECONDS сек)"
             else
                 pending_duration=$((now_ts - PENDING_SINCE))
-                if [ "$pending_duration" -ge "$WHITELIST_CONFIRM_SECONDS" ]; then
+                need_confirm="$WHITELIST_CONFIRM_SECONDS"
+                [ "$STATE" = "WHITELIST" ] && [ "$NEW_STATE" = "OPEN" ] && need_confirm="$WHITELIST_EXIT_CONFIRM_SECONDS"
+                if [ "$pending_duration" -ge "$need_confirm" ]; then
                     case "$NEW_STATE" in
                         OPEN)
                             log "-> OPEN (подтверждено $pending_duration сек)"
+                            remove_yandex_dns
                             disable_redirect
                             z2k_start
                             send_tg "🌐 Argus-K: белый список выключен, прямой доступ."
                             ;;
                         WHITELIST)
                             log "-> WHITELIST (подтверждено $pending_duration сек)"
+                            add_yandex_dns
                             enable_redirect
                             z2k_stop
                             send_tg "🚧 Argus-K: белый список включён, трафик сети через VPN."
                             ;;
                         LINK_DOWN)
                             log "-> LINK_DOWN (подтверждено $pending_duration сек)"
+                            remove_yandex_dns
                             disable_redirect
                             z2k_stop
                             ;;
@@ -1936,8 +2042,10 @@ while true; do
                     HEALTH_FAIL=0
                 fi
             fi
-        else
-            # Состояние совпадает с текущим — сбрасываем накопление
+        elif [ "$SKIP_SAMPLE" -ne 1 ]; then
+            # Состояние совпадает с текущим — сбрасываем накопление.
+            # Замер "unknown" (ни канарейки, ни RU-сайт) сюда не относится:
+            # он ничего не доказывает и накопление не прерывает.
             PENDING_STATE=""
             PENDING_SINCE=0
         fi
