@@ -198,6 +198,33 @@ ensure_geodata() {
             rm -f "/opt/share/xray/$d.dat"
         fi
     done
+    # Lite-фолбэк: полная geoip.dat (~30 МБ) часто рвётся на канале в РФ.
+    # Берём lite-версию (~3 МБ) из архива Xray-core — надёжнее.
+    if [ ! -s /opt/share/xray/geoip.dat ] || [ ! -s /opt/share/xray/geosite.dat ]; then
+        local arch=""
+        case "$(uname -m)" in
+            aarch64)      arch="arm64-v8a" ;;
+            armv7l|armv7) arch="arm32-v7a" ;;
+            mips)         arch="mips32" ;;
+            mipsel)       arch="mips32le" ;;
+            x86_64)       arch="64" ;;
+        esac
+        if [ -n "$arch" ]; then
+            command -v unzip >/dev/null 2>&1 || opkg install unzip >/dev/null 2>&1 || true
+            if command -v unzip >/dev/null 2>&1; then
+                local tmpd; tmpd=$(mktemp -d)
+                echo "Пробую lite-геоданные из Xray-core..."
+                if curl -fsSL --connect-timeout 15 --max-time 300 \
+                    "https://github.com/XTLS/Xray-core/releases/latest/download/Xray-linux-${arch}.zip" \
+                    -o "$tmpd/x.zip" 2>/dev/null; then
+                    unzip -o "$tmpd/x.zip" -d "$tmpd" >/dev/null 2>&1
+                    [ -f "$tmpd/geoip.dat" ] && mv "$tmpd/geoip.dat" /opt/share/xray/geoip.dat
+                    [ -f "$tmpd/geosite.dat" ] && mv "$tmpd/geosite.dat" /opt/share/xray/geosite.dat
+                fi
+                rm -rf "$tmpd"
+            fi
+        fi
+    fi
     [ -s /opt/share/xray/geoip.dat ] && [ -s /opt/share/xray/geosite.dat ]
 }
 
