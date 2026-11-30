@@ -30,8 +30,6 @@ case "$1" in
 server.port = $PORT
 server.bind = "$BIND"
 server.document-root = "$DOCROOT"
-server.username = "root"
-server.groupname = "root"
 server.modules = ( "mod_cgi", "mod_staticfile" )
 cgi.assign = ( ".cgi" => "" )
 EOF
