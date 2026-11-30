@@ -14,6 +14,9 @@ UNINSTALL_DST="/opt/etc/uninstall-argus.sh"
 INIT_DST="/opt/etc/init.d/S99argus"
 SPLIT_DST="/opt/etc/argus-k-split-domains.txt"
 CONF_DST="/opt/etc/argus-k.conf"
+PANEL_CGI_DST="/opt/share/argus-k-panel/cgi-bin/argus-k-panel.cgi"
+PANEL_INIT_DST="/opt/etc/init.d/S98arguspanel"
+PANEL_CONF_DST="/opt/etc/argus-k-panel.conf"
 
 if [ "$(id -u)" != "0" ]; then
     echo "ОШИБКА: запустите от root"
@@ -40,7 +43,9 @@ for pair in \
     "argus-k-debug.sh:$DEBUG_DST" \
     "templates/S99argus:$INIT_DST" \
     "uninstall-argus.sh:$UNINSTALL_DST" \
-    "templates/split-domains.txt:$SPLIT_DST"
+    "templates/split-domains.txt:$SPLIT_DST" \
+    "panel/argus-k-panel.cgi:$PANEL_CGI_DST" \
+    "templates/S98arguspanel:$PANEL_INIT_DST"
 do
     src="${pair%%:*}"
     dst="${pair##*:}"
@@ -74,6 +79,23 @@ else
         echo "  Не удалось скачать шаблон — создаю пустой."
         : > "$CONF_DST"
         chmod 600 "$CONF_DST"
+    fi
+fi
+
+# argus-k-panel.conf создаётся только если его ещё нет
+if [ -f "$PANEL_CONF_DST" ]; then
+    echo ""
+    echo "argus-k-panel.conf уже существует — настройки панели не тронуты."
+else
+    echo ""
+    echo "Создаю шаблон argus-k-panel.conf"
+    if curl -fsSL -o "$PANEL_CONF_DST" "${BASE_URL}/templates/argus-k-panel.conf"; then
+        chmod 600 "$PANEL_CONF_DST"
+        echo "  OK"
+    else
+        echo "  Не удалось скачать шаблон — создаю пустой."
+        : > "$PANEL_CONF_DST"
+        chmod 600 "$PANEL_CONF_DST"
     fi
 fi
 

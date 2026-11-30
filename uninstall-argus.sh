@@ -32,6 +32,9 @@ LIVE_FILE="/tmp/argus-k-live_configs.txt"
 TG_IPS_FILE="/tmp/argus-k-telegram_ips.txt"
 CONFIG_DIR="/opt/etc/xray/configs"
 ARGUS_CONF="/opt/etc/argus-k.conf"
+PANEL_INIT_FILE="/opt/etc/init.d/S98arguspanel"
+PANEL_CONF_FILE="/opt/etc/argus-k-panel.conf"
+PANEL_DIR="/opt/share/argus-k-panel"
 
 IPT_BIN="/opt/sbin/iptables"
 [ -x "$IPT_BIN" ] || IPT_BIN=$(command -v iptables)
@@ -77,6 +80,9 @@ echo "      $SPLIT_FILE"
 echo "      $CONF_FILE (если есть)"
 echo "      $INIT_FILE"
 echo "      $HOOK_FILE"
+echo "      $PANEL_INIT_FILE"
+echo "      $PANEL_CONF_FILE"
+echo "      $PANEL_DIR"
 echo "  - каталог состояния $STATE_DIR"
 echo "  - логи $LOG_FILE и др."
 echo ""
@@ -101,6 +107,9 @@ if [ -x "$INIT_FILE" ]; then
     "$INIT_FILE" stop 2>/dev/null && echo "  служба остановлена" || echo "  служба не отвечает"
 else
     echo "  init-скрипт не найден — пропускаю"
+fi
+if [ -x "$PANEL_INIT_FILE" ]; then
+    "$PANEL_INIT_FILE" stop 2>/dev/null && echo "  веб-панель остановлена"
 fi
 
 echo ""
@@ -153,6 +162,9 @@ echo "=== Шаг 5. Удаляю hook и файлы ==="
 [ -f "$DEBUG_FILE" ] && rm -f "$DEBUG_FILE" && echo "  удалён $DEBUG_FILE"
 [ -f "$SPLIT_FILE" ] && rm -f "$SPLIT_FILE" && echo "  удалён $SPLIT_FILE"
 [ -f "$CONF_FILE" ] && rm -f "$CONF_FILE" && echo "  удалён $CONF_FILE"
+[ -f "$PANEL_INIT_FILE" ] && rm -f "$PANEL_INIT_FILE" && echo "  удалён $PANEL_INIT_FILE"
+[ -f "$PANEL_CONF_FILE" ] && rm -f "$PANEL_CONF_FILE" && echo "  удалён $PANEL_CONF_FILE"
+rm -rf "$PANEL_DIR" && echo "  удалён $PANEL_DIR"
 
 rm -rf "$STATE_DIR" && echo "  удалён $STATE_DIR"
 rm -f "$LOG_FILE" "$LIVE_FILE" "$TG_IPS_FILE"

@@ -992,6 +992,67 @@ fi
 echo ""
 
 # ============================================================
+# ШАГ 5: ВЕБ-ПАНЕЛЬ (опционально)
+# ============================================================
+clear 2>/dev/null || true
+cat << 'HELP'
+============================================================
+   ШАГ 5. ВЕБ-ПАНЕЛЬ (опционально)
+============================================================
+Браузерная панель для смены настроек без SSH:
+  - подписка Happ и параметры устройства;
+  - Telegram-бот, туннель для TG, split routing;
+  - сеть, обходчик DPI, тюнинг-параметры.
+
+Работает на Keenetic + Entware. Нужен uhttpd (ставится
+автоматически) или busybox httpd.
+============================================================
+HELP
+
+printf "Настроить веб-панель? (y/N): "
+read WANT_PANEL
+case "$WANT_PANEL" in
+    y|Y|yes|YES)
+        if ! command -v uhttpd >/dev/null 2>&1 && ! command -v httpd >/dev/null 2>&1; then
+            echo "Устанавливаю uhttpd..."
+            opkg update >/dev/null 2>&1 || true
+            opkg install uhttpd >/dev/null 2>&1 || true
+        fi
+        if ! command -v uhttpd >/dev/null 2>&1 && ! command -v httpd >/dev/null 2>&1; then
+            echo "Не удалось установить HTTP-сервер (uhttpd)."
+        else
+            printf "Порт панели [8081]: "
+            read PANEL_PORT
+            [ -z "$PANEL_PORT" ] && PANEL_PORT=8081
+            echo "$PANEL_PORT" | grep -qE '^[0-9]+$' || PANEL_PORT=8081
+            printf "Пароль панели: "
+            read PANEL_PASSWORD
+            PANEL_PASSWORD=$(printf '%s' "$PANEL_PASSWORD" | tr -cd 'A-Za-z0-9._-')
+            if [ -z "$PANEL_PASSWORD" ]; then
+                echo "Пароль пуст — веб-панель не включена."
+            else
+                ESC_PANEL_PORT=$(sed_escape_repl "$PANEL_PORT")
+                ESC_PANEL_PASSWORD=$(sed_escape_repl "$PANEL_PASSWORD")
+                sed -i \
+                  -e "s|^PANEL_PORT=.*|PANEL_PORT=\"$ESC_PANEL_PORT\"|" \
+                  -e "s|^PANEL_PASSWORD=.*|PANEL_PASSWORD=\"$ESC_PANEL_PASSWORD\"|" \
+                  /opt/etc/argus-k-panel.conf 2>/dev/null || true
+                chmod 600 /opt/etc/argus-k-panel.conf
+                if [ -x /opt/etc/init.d/S98arguspanel ]; then
+                    /opt/etc/init.d/S98arguspanel restart
+                else
+                    echo "init-скрипт S98arguspanel не найден — панель не запущена."
+                fi
+            fi
+        fi
+        ;;
+    *)
+        echo "Веб-панель пропущена (настроить позже: sh /opt/etc/install-argus.sh)."
+        ;;
+esac
+echo ""
+
+# ============================================================
 # ИТОГОВЫЕ ДАННЫЕ
 # ============================================================
 echo "============================================================"

@@ -1,0 +1,55 @@
+#!/bin/sh
+# S98arguspanel — автозагрузка веб-панели Argus-K.
+# Служит статику из /opt/share/argus-k-panel и CGI из .../cgi-bin/.
+# Сервер: uhttpd (предпочтительно), либо busybox httpd (запасной).
+
+PANEL_CONF="/opt/etc/argus-k-panel.conf"
+DOCROOT="/opt/share/argus-k-panel"
+PORT="8081"
+BIND="0.0.0.0"
+PIDFILE="/tmp/argus-k-panel/httpd.pid"
+
+[ -f "$PANEL_CONF" ] && . "$PANEL_CONF"
+
+case "$1" in
+    start)
+        mkdir -p "$DOCROOT/cgi-bin" "$(dirname "$PIDFILE")"
+        if [ -z "$PANEL_PASSWORD" ] || echo "$PANEL_PASSWORD" | grep -q "ВСТАВЬТЕ_"; then
+            echo "Панель не настроена: задайте PANEL_PASSWORD в $PANEL_CONF"
+            exit 1
+        fi
+        if command -v uhttpd >/dev/null 2>&1; then
+            uhttpd -p "$BIND:$PORT" -h "$DOCROOT" >/dev/null 2>&1
+        elif command -v httpd >/dev/null 2>&1; then
+            httpd -f -p "$BIND:$PORT" -h "$DOCROOT" >/dev/null 2>&1 &
+            echo $! > "$PIDFILE"
+        else
+            echo "Нет HTTP-сервера. Установите: opkg install uhttpd"
+            exit 1
+        fi
+        sleep 1
+        # Самопроверка: CGI должен отдать HTTP-заголовок, а не исходник скрипта.
+        if curl -s --max-time 3 "http://127.0.0.1:$PORT/cgi-bin/argus-k-panel.cgi" 2>/dev/null \
+             | head -1 | grep -qi "Content-Type\|DOCTYPE"; then
+            echo "Панель Argus-K: http://$BIND:$PORT/cgi-bin/argus-k-panel.cgi"
+        else
+            echo "WARNING: CGI не сработал — проверьте поддержку CGI в HTTP-сервере (opkg install uhttpd)"
+        fi
+        ;;
+    stop)
+        [ -f "$PIDFILE" ] && kill "$(cat "$PIDFILE")" 2>/dev/null
+        pkill -f "uhttpd.*:$PORT" 2>/dev/null
+        pkill -f "httpd -f -p $BIND:$PORT" 2>/dev/null
+        rm -f "$PIDFILE"
+        echo "Панель остановлена"
+        ;;
+    restart) "$0" stop; sleep 1; "$0" start ;;
+    status)
+        if curl -s --max-time 2 -o /dev/null "http://127.0.0.1:$PORT/" 2>/dev/null; then
+            echo "панель запущена (порт $PORT)"
+        else
+            echo "панель не запущена"
+        fi
+        ;;
+    *) echo "Usage: $0 {start|stop|restart|status}"; exit 1 ;;
+esac
