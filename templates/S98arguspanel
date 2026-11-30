@@ -65,8 +65,8 @@ EOF
             echo "Нет HTTP-сервера. Установите: opkg install lighttpd lighttpd-mod-cgi"; exit 1
         fi
         sleep 1
-        if curl -s --max-time 3 "http://127.0.0.1:$PORT/cgi-bin/argus-k-panel.cgi" 2>/dev/null \
-             | head -1 | grep -qi "Content-Type\|DOCTYPE"; then
+        if curl -s -i --max-time 3 "http://127.0.0.1:$PORT/cgi-bin/argus-k-panel.cgi" 2>/dev/null \
+             | head -20 | grep -qi "Content-Type\|DOCTYPE"; then
             echo "Панель Argus-K ($SERVER): http://$BIND:$PORT/cgi-bin/argus-k-panel.cgi"
         else
             echo "WARNING: CGI не сработал ($SERVER) — проверь $DOCROOT/cgi-bin/argus-k-panel.cgi"

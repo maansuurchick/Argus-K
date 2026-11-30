@@ -12,6 +12,10 @@
 #     argus-k.sh их выполняет), панель не трогает внутренности напрямую.
 # ============================================================================
 
+# lighttpd/веб-сервер запускают CGI с минимальным PATH — добавляем Entware,
+# иначе не найдутся jq/curl/sed и панель падает на "jq не установлен".
+export PATH="/opt/bin:/opt/sbin:/bin:/sbin:/usr/bin:/usr/sbin:$PATH"
+
 CONF_FILE="${CONF_FILE:-/opt/etc/argus-k.conf}"
 PANEL_CONF="${PANEL_CONF:-/opt/etc/argus-k-panel.conf}"
 SESSION_DIR="${SESSION_DIR:-/tmp/argus-k-panel}"
