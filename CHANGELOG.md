@@ -2,6 +2,11 @@
 
 Все значимые изменения в проекте Argus-K.
 
+## [5.8.35] — 2026-12-01
+
+### Исправлено
+- Счётчики трафика (stats) не собирались: Xray 26.x требует не только поле `stats`, но и `policy.system.stats.{inboundUplink,inboundDownlink,outboundUplink,outboundDownlink} = true`. `ensure_stats_api` теперь вшивает эти флаги — дашборд покажет трафик и график скорости.
+
 ## [5.8.34] — 2026-12-01
 
 ### Исправлено
