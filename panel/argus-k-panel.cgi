@@ -2,22 +2,25 @@
 # ============================================================================
 # argus-k-panel.cgi — веб-панель Argus-K (CGI, BusyBox ash).
 #
-# Отдаёт страницу настроек и JSON-API. Работает под busybox httpd и uhttpd,
-# CGI-скрипт должен лежать в <docroot>/cgi-bin/argus-k-panel.cgi.
+# Отдаёт SPA (настройки + дашборд + диагностика) и JSON-API. Работает под
+# busybox httpd и uhttpd, CGI должен лежать в <docroot>/cgi-bin/.
 #
 # Безопасность:
 #   - вход по паролю (PANEL_PASSWORD), сессия — кука + файл в /tmp.
-#   - панель правит ТОЛЬКО ключи из $ALL_KEYS, остальное в conf не трогает.
-#   - значения чистятся от опасных символов (кавычки, $, `, ;, переводы строк).
+#   - правит ТОЛЬКО ключи из $ALL_KEYS; значения чистятся от опасных символов.
+#   - команды Argus-K передаются через $STATE_DIR/panel_cmd.txt (главный цикл
+#     argus-k.sh их выполняет), панель не трогает внутренности напрямую.
 # ============================================================================
 
-# Пути можно переопределить через окружение (для тестов).
 CONF_FILE="${CONF_FILE:-/opt/etc/argus-k.conf}"
 PANEL_CONF="${PANEL_CONF:-/opt/etc/argus-k-panel.conf}"
 SESSION_DIR="${SESSION_DIR:-/tmp/argus-k-panel}"
 ARGUS_INIT="${ARGUS_INIT:-/opt/etc/init.d/S99argus}"
+DEBUG_SCRIPT="${DEBUG_SCRIPT:-/opt/etc/argus-k-debug.sh}"
+ARGUS_STATE="${ARGUS_STATE:-/tmp/argus-k}"
+XRAY_API_PORT="${XRAY_API_PORT:-10085}"
+CONFIG_DIR="${CONFIG_DIR:-/opt/etc/xray/configs}"
 
-# Читаем значения grep'ом (без source — conf не должен исполняться).
 read_conf() {
     grep "^${1}=" "$2" 2>/dev/null | head -1 | sed -n 's/^[^=]*="\([^"]*\)".*$/\1/p'
 }
@@ -28,7 +31,6 @@ PANEL_BIND=$(read_conf PANEL_BIND "$PANEL_CONF"); [ -z "$PANEL_BIND" ] && PANEL_
 
 mkdir -p "$SESSION_DIR"
 
-# jq — жёсткая зависимость (как и у самого Argus-K).
 command -v jq >/dev/null 2>&1 || {
     printf 'Content-Type: text/html; charset=utf-8\n\n'
     printf 'jq не установлен — веб-панель требует jq (opkg install jq).\n'
@@ -41,12 +43,11 @@ COOKIE="${HTTP_COOKIE:-}"
 CLEN="${CONTENT_LENGTH:-0}"
 [ -z "$CLEN" ] && CLEN=0
 
-# ============================ УТИЛИТЫ =======================================
-
-# Ключи, которые панель умеет менять.
 TOGGLE_KEYS="TG_TUNNEL_ENABLED SPLIT_ROUTING_ENABLED"
 NUMERIC_KEYS="MAIN_LOOP_SLEEP HEALTH_CHECK_INTERVAL HEALTH_FAIL_THRESHOLD CONNECT_TIMEOUT TEST_MAX_TIME MIN_STABLE_SECONDS BG_MONITOR_INTERVAL WHITELIST_CONFIRM_SECONDS WHITELIST_EXIT_CONFIRM_SECONDS WHITELIST_CACHE_TTL WHITELIST_CACHE_TTL_ON TELEGRAM_IPS_TTL CONFIG_UPDATE_INTERVAL CONFIG_RETRY_BACKOFF MAX_CONFIGS_PER_SCAN HAPP_VER_OS"
 ALL_KEYS="SUBSCRIPTION_URL HAPP_HWID HAPP_UA_DEVICE_ID HAPP_DEVICE_MODEL HAPP_DEVICE_NAME HAPP_VER_OS HAPP_VERSION HAPP_LOCALE TG_TOKEN TG_CHAT_IDS TG_TUNNEL_ENABLED SPLIT_ROUTING_ENABLED WAN_IF LOCAL_NET ROUTER_IP EXCLUDED_IPS WHITELIST_CANARIES Z2K_TYPE Z2K_INIT Z2K_STATUS_PATTERN MAIN_LOOP_SLEEP HEALTH_CHECK_INTERVAL HEALTH_FAIL_THRESHOLD CONNECT_TIMEOUT TEST_MAX_TIME MIN_STABLE_SECONDS BG_MONITOR_INTERVAL WHITELIST_CONFIRM_SECONDS WHITELIST_EXIT_CONFIRM_SECONDS WHITELIST_CACHE_TTL WHITELIST_CACHE_TTL_ON TELEGRAM_IPS_TTL CONFIG_UPDATE_INTERVAL CONFIG_RETRY_BACKOFF MAX_CONFIGS_PER_SCAN"
+
+XRAY_BIN_LOCAL=$(command -v xray || echo "/opt/sbin/xray")
 
 emit_headers() {
     case "$1" in
@@ -56,14 +57,11 @@ emit_headers() {
     printf '\n'
 }
 
-json_escape() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
+error_json() { emit_headers json; jq -n --arg e "$1" '{ok:false, error:$e}'; }
+ok_json()     { emit_headers json; printf '{"ok":true%s}\n' "$1"; }
 
-# Значение ключа из conf (grep, без исполнения).
-get_val() {
-    read_conf "$1" "$CONF_FILE"
-}
+get_val() { read_conf "$1" "$CONF_FILE"; }
 
-# Собрать текущие значения в JSON-объект.
 build_values_json() {
     local out="{}" k v
     for k in $ALL_KEYS; do
@@ -73,66 +71,29 @@ build_values_json() {
     printf '%s' "$out"
 }
 
-# ============================ СЕССИЯ ========================================
+gen_token() { cat /proc/sys/kernel/random/uuid 2>/dev/null | tr -d '-' || od -An -N8 -tx1 /dev/urandom 2>/dev/null | tr -d ' \n'; }
+session_token() { printf '%s' "$COOKIE" | tr ';' '\n' | sed -n 's/^[[:space:]]*ArgusKSession=//p' | head -1; }
+authed() { local t; t=$(session_token); [ -n "$t" ] && [ -f "$SESSION_DIR/$t" ]; }
 
-gen_token() {
-    cat /proc/sys/kernel/random/uuid 2>/dev/null | tr -d '-' \
-      || od -An -N8 -tx1 /dev/urandom 2>/dev/null | tr -d ' \n'
-}
-
-session_token() {
-    # из куки ArgusKSession=<token>
-    printf '%s' "$COOKIE" | tr ';' '\n' \
-        | sed -n 's/^[[:space:]]*ArgusKSession=//p' | head -1
-}
-
-authed() {
-    local t
-    t=$(session_token)
-    [ -n "$t" ] && [ -f "$SESSION_DIR/$t" ]
-}
-
-# ============================ ЧТЕНИЕ/ЗАПИСЬ CONF =============================
-
-sed_escape_repl() {
-    printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/&/\\&/g' -e 's/|/\\|/g'
-}
-
-# Проверка значения на опасные символы.
-is_dirty() {
-    printf '%s' "$1" | grep -qE '["`$;]'
-}
+sed_escape_repl() { printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/&/\\&/g' -e 's/|/\\|/g'; }
+is_dirty() { printf '%s' "$1" | grep -qE '["`$;]'; }
 
 validate_field() {
     local k="$1" v="$2"
-    # опасные символы запрещены везде
     is_dirty "$v" && return 1
     case "$k" in
-        SUBSCRIPTION_URL)
-            [ -z "$v" ] || printf '%s' "$v" | grep -qE '^https?://' || return 1 ;;
-        TG_TOKEN)
-            [ -z "$v" ] || printf '%s' "$v" | grep -qE '^[0-9]{8,12}:[A-Za-z0-9_-]{30,}$' || return 1 ;;
-        TG_CHAT_IDS|EXCLUDED_IPS)
-            [ -z "$v" ] || printf '%s' "$v" | grep -qE '^-?[0-9]+([[:space:]]+-?[0-9]+)*$' || return 1 ;;
-        WHITELIST_CANARIES)
-            [ -z "$v" ] || printf '%s' "$v" | grep -qE '^[0-9.]+([[:space:]]+[0-9.]+)*$' || return 1 ;;
-        LOCAL_NET)
-            [ -z "$v" ] || printf '%s' "$v" | grep -qE '^[0-9.]+/[0-9]+$' || return 1 ;;
-        ROUTER_IP|WAN_IF)
-            : ;;
-        Z2K_TYPE)
-            printf '%s' "$v" | grep -qE '^(none|nfqws|nfqws2|zapret|z2k|b4|z4r|custom)$' || return 1 ;;
+        SUBSCRIPTION_URL) [ -z "$v" ] || printf '%s' "$v" | grep -qE '^https?://' || return 1 ;;
+        TG_TOKEN) [ -z "$v" ] || printf '%s' "$v" | grep -qE '^[0-9]{8,12}:[A-Za-z0-9_-]{30,}$' || return 1 ;;
+        TG_CHAT_IDS|EXCLUDED_IPS) [ -z "$v" ] || printf '%s' "$v" | grep -qE '^-?[0-9]+([[:space:]]+-?[0-9]+)*$' || return 1 ;;
+        WHITELIST_CANARIES) [ -z "$v" ] || printf '%s' "$v" | grep -qE '^[0-9.]+([[:space:]]+[0-9.]+)*$' || return 1 ;;
+        LOCAL_NET) [ -z "$v" ] || printf '%s' "$v" | grep -qE '^[0-9.]+/[0-9]+$' || return 1 ;;
+        Z2K_TYPE) printf '%s' "$v" | grep -qE '^(none|nfqws|nfqws2|zapret|z2k|b4|z4r|custom)$' || return 1 ;;
     esac
-    case " $TOGGLE_KEYS " in
-        *" $k "*) printf '%s' "$v" | grep -qE '^(yes|no)$' || return 1 ;;
-    esac
-    case " $NUMERIC_KEYS " in
-        *" $k "*) [ -z "$v" ] || printf '%s' "$v" | grep -qE '^[0-9]+$' || return 1 ;;
-    esac
+    case " $TOGGLE_KEYS " in *" $k "*) printf '%s' "$v" | grep -qE '^(yes|no)$' || return 1 ;; esac
+    case " $NUMERIC_KEYS " in *" $k "*) [ -z "$v" ] || printf '%s' "$v" | grep -qE '^[0-9]+$' || return 1 ;; esac
     return 0
 }
 
-# Обновить один ключ в conf (заменить строку или дописать в конец).
 set_conf_key() {
     local k="$1" v="$2" esc
     esc=$(sed_escape_repl "$v")
@@ -143,54 +104,117 @@ set_conf_key() {
     fi
 }
 
-# ============================ ОТВЕТЫ ========================================
+panel_cmd() { mkdir -p "$ARGUS_STATE"; printf '%s\n' "$1" > "$ARGUS_STATE/panel_cmd.txt"; }
 
-error_json() {
-    emit_headers json
-    printf '{"ok":false,"error":"%s"}\n' "$(json_escape "$1")"
-}
-
-ok_json() {
-    # $1 — доп. поля JSON (например ,"restarted":true), либо пусто
-    emit_headers json
-    printf '{"ok":true%s}\n' "$1"
-}
-
-# ============================ ЛОГИКА ДЕЙСТВИЙ ===============================
-
-do_status() {
-    authed || { error_json "не авторизован"; return; }
-    local xray="stopped" proxy="off" cfg="" logtail=""
-    [ -f /tmp/argus-k/xray_main.pid ] && kill -0 "$(cat /tmp/argus-k/xray_main.pid 2>/dev/null)" 2>/dev/null && xray="running"
-    proxy=$(cat /tmp/argus-k/proxy_state.txt 2>/dev/null || echo off)
-    cfg=$(basename "$(cat /tmp/argus-k/current_config.txt 2>/dev/null)" 2>/dev/null)
-    logtail=$(tail -n 8 /tmp/argus-k.log 2>/dev/null | tr '\n' '|')
-    emit_headers json
-    printf '{"ok":true,"xray":"%s","proxy":"%s","config":"%s","log":"%s"}\n' \
-        "$xray" "$proxy" "$(json_escape "$cfg")" "$(json_escape "$logtail")"
-}
+# ============================ ДЕЙСТВИЯ ======================================
 
 do_login() {
     local body pw t
     body=$(head -c "$CLEN" 2>/dev/null)
     pw=$(printf '%s' "$body" | jq -r '.password // empty' 2>/dev/null)
     if [ -n "$PANEL_PASSWORD" ] && [ "$pw" = "$PANEL_PASSWORD" ]; then
-        t=$(gen_token)
-        : > "$SESSION_DIR/$t"
+        t=$(gen_token); : > "$SESSION_DIR/$t"
         printf 'Set-Cookie: ArgusKSession=%s; Path=/; HttpOnly; Max-Age=86400\n' "$t"
-        emit_headers json
-        printf '{"ok":true}\n'
+        emit_headers json; printf '{"ok":true}\n'
     else
         error_json "неверный пароль"
     fi
 }
 
 do_logout() {
-    local t; t=$(session_token)
-    [ -n "$t" ] && rm -f "$SESSION_DIR/$t"
+    local t; t=$(session_token); [ -n "$t" ] && rm -f "$SESSION_DIR/$t"
     printf 'Set-Cookie: ArgusKSession=; Path=/; Max-Age=0\n'
+    emit_headers json; printf '{"ok":true}\n'
+}
+
+do_status() {
+    authed || { error_json "не авторизован"; return; }
+    local xray="stopped" proxy="off" cfg="" logt=""
+    [ -f "$ARGUS_STATE/xray_main.pid" ] && kill -0 "$(cat "$ARGUS_STATE/xray_main.pid" 2>/dev/null)" 2>/dev/null && xray="running"
+    proxy=$(cat "$ARGUS_STATE/proxy_state.txt" 2>/dev/null || echo off)
+    cfg=$(cat "$ARGUS_STATE/current_config.txt" 2>/dev/null)
+    logt=$(tail -n 6 /tmp/argus-k.log 2>/dev/null)
     emit_headers json
-    printf '{"ok":true}\n'
+    jq -n --arg x "$xray" --arg p "$proxy" --arg c "$cfg" --arg l "$logt" \
+        '{ok:true, xray:$x, proxy:$p, config:( $c | sub("^.*/";"") ), log:$l}'
+}
+
+do_configs() {
+    authed || { error_json "не авторизован"; return; }
+    local cur
+    cur=$(cat "$ARGUS_STATE/current_config.txt" 2>/dev/null)
+    emit_headers json
+    ( cd "$CONFIG_DIR" 2>/dev/null && for f in *.json; do [ -f "$f" ] && printf '%s\n' "$f"; done ) \
+        | jq -R . | jq -s --arg cur "$cur" \
+            '{ok:true, current:( $cur | sub("^.*/";"") ), configs: map(sub("^sub_";"") | sub("\\.json$";""))}'
+}
+
+do_switch() {
+    authed || { error_json "не авторизован"; return; }
+    local body name
+    body=$(head -c "$CLEN" 2>/dev/null)
+    name=$(printf '%s' "$body" | jq -r '.name // empty' 2>/dev/null)
+    [ -z "$name" ] && { error_json "имя конфига не задано"; return; }
+    is_dirty "$name" && { error_json "недопустимое имя"; return; }
+    panel_cmd "use $name"
+    ok_json
+}
+
+do_mode() {
+    authed || { error_json "не авторизован"; return; }
+    local body mode
+    body=$(head -c "$CLEN" 2>/dev/null)
+    mode=$(printf '%s' "$body" | jq -r '.mode // empty' 2>/dev/null)
+    case "$mode" in on|off|auto|next) ;; *) { error_json "недопустимый режим"; return; } ;; esac
+    panel_cmd "$mode"
+    ok_json
+}
+
+do_update() {
+    authed || { error_json "не авторизован"; return; }
+    panel_cmd "update"
+    ok_json ',"started":true'
+}
+
+do_diag() {
+    authed || { error_json "не авторизован"; return; }
+    local out
+    if [ -f "$DEBUG_SCRIPT" ]; then
+        out=$(sh "$DEBUG_SCRIPT" 2>&1 | head -c 8000)
+    else
+        out="диагностический скрипт не найден: $DEBUG_SCRIPT"
+    fi
+    emit_headers json
+    printf '{"ok":true,"report":%s}\n' "$(printf '%s' "$out" | jq -Rsa .)"
+}
+
+do_log() {
+    authed || { error_json "не авторизован"; return; }
+    local out
+    out=$(tail -n 60 /tmp/argus-k.log 2>/dev/null)
+    emit_headers json
+    printf '{"ok":true,"log":%s}\n' "$(printf '%s' "$out" | jq -Rsa .)"
+}
+
+do_traffic() {
+    authed || { error_json "не авторизован"; return; }
+    local up=0 down=0 err="" stats
+    if [ -x "$XRAY_BIN_LOCAL" ]; then
+        stats=$("$XRAY_BIN_LOCAL" api statsquery --server="127.0.0.1:$XRAY_API_PORT" -pattern "inbound>>>" 2>/dev/null)
+        if [ -n "$stats" ] && printf '%s' "$stats" | jq -e '.stat' >/dev/null 2>&1; then
+            up=$(printf '%s' "$stats" | jq '[.stat[]? | select(.name | endswith("traffic>>>uplink")) | (.value // 0)] | add // 0' 2>/dev/null)
+            down=$(printf '%s' "$stats" | jq '[.stat[]? | select(.name | endswith("traffic>>>downlink")) | (.value // 0)] | add // 0' 2>/dev/null)
+            [ -n "$up" ] || up=0
+            [ -n "$down" ] || down=0
+        else
+            err="stats API недоступен (нужен рестарт Argus-K для включения)"
+        fi
+    else
+        err="xray не найден"
+    fi
+    emit_headers json
+    jq -n --argjson u "${up:-0}" --argjson d "${down:-0}" --arg e "$err" \
+        '{ok:true, up:$u, down:$d, error:$e}'
 }
 
 do_save() {
@@ -198,14 +222,12 @@ do_save() {
     [ -f "$CONF_FILE" ] || { error_json "config не найден"; return; }
     local body k v
     body=$(head -c "$CLEN" 2>/dev/null)
-    # Валидация всех ключей до записи.
     for k in $ALL_KEYS; do
         printf '%s' "$body" | jq -e --arg k "$k" 'has($k)' >/dev/null 2>&1 || continue
         v=$(printf '%s' "$body" | jq -r --arg k "$k" '.[$k] // empty' 2>/dev/null)
         [ -z "$v" ] && v=""
         validate_field "$k" "$v" || { error_json "недопустимое значение: $k"; return; }
     done
-    # Запись (каждый ключ обновляется точечно).
     for k in $ALL_KEYS; do
         printf '%s' "$body" | jq -e --arg k "$k" 'has($k)' >/dev/null 2>&1 || continue
         v=$(printf '%s' "$body" | jq -r --arg k "$k" '.[$k] // empty' 2>/dev/null)
@@ -213,13 +235,8 @@ do_save() {
         set_conf_key "$k" "$v"
     done
     chmod 600 "$CONF_FILE"
-    # Перезапуск Argus-K в фоне.
-    if [ -x "$ARGUS_INIT" ]; then
-        ( "$ARGUS_INIT" restart >/dev/null 2>&1 ) &
-        ok_json ',"restarted":true'
-    else
-        ok_json ',"restarted":false'
-    fi
+    panel_cmd "restart"
+    ok_json ',"restarted":true'
 }
 
 # ============================ СТРАНИЦЫ ======================================
@@ -232,22 +249,23 @@ login_page() {
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Argus-K — вход</title>
 <style>
-*{box-sizing:border-box}body{margin:0;font:15px/1.5 -apple-system,Segoe UI,Roboto,sans-serif;background:#0e1116;color:#e6e9ef;display:flex;align-items:center;justify-content:center;min-height:100vh}
-.card{background:#161b24;border:1px solid #232a35;border-radius:12px;padding:28px;width:320px}
-h1{font-size:18px;margin:0 0 16px;font-weight:600}
-input{width:100%;padding:10px;border-radius:8px;border:1px solid #2b3341;background:#0e1116;color:#e6e9ef;font-size:14px}
-button{width:100%;margin-top:12px;padding:10px;border:0;border-radius:8px;background:#3b82f6;color:#fff;font-size:14px;font-weight:600;cursor:pointer}
-.err{color:#f87171;font-size:13px;margin-top:8px;min-height:18px}
+*{box-sizing:border-box}body{margin:0;font:14px/1.5 -apple-system,Segoe UI,Roboto,sans-serif;background:#0a0a0a;color:#e6e9ef;display:flex;align-items:center;justify-content:center;min-height:100vh}
+.card{background:#141414;border:1px solid #2a2a2a;border-radius:8px;padding:32px;width:340px}
+.logo{font-size:20px;font-weight:700;margin-bottom:4px}.logo span{color:#1890ff}
+.sub{color:#8c8c8c;font-size:13px;margin-bottom:20px}
+input{width:100%;padding:10px;border-radius:6px;border:1px solid #303030;background:#0a0a0a;color:#e6e9ef;font-size:14px;outline:none}
+input:focus{border-color:#1890ff}
+button{width:100%;margin-top:12px;padding:10px;border:0;border-radius:6px;background:#1890ff;color:#fff;font-size:14px;font-weight:600;cursor:pointer}
+button:hover{background:#4096ff}
+.err{color:#ff4d4f;font-size:13px;margin-top:10px;min-height:18px}
 </style></head><body>
-<div class="card"><h1>Argus-K</h1>
+<div class="card"><div class="logo">Argus-<span>K</span></div>
+<div class="sub">Панель управления</div>
 <input type="password" id="pw" placeholder="Пароль" autofocus>
-<button onclick="login()">Войти</button><div class="err" id="err"></div>
-</div>
+<button onclick="login()">Войти</button><div class="err" id="err"></div></div>
 <script>
-async function login(){
- const r=await fetch(location.pathname+'?action=login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:document.getElementById('pw').value})});
- if(r.ok){location.reload()}else{let j=await r.json().catch(()=>({}));document.getElementById('err').textContent=j.error||'Ошибка'}
-}
+async function login(){const r=await fetch(location.pathname+'?action=login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:document.getElementById('pw').value})});
+if(r.ok){location.reload()}else{let j=await r.json().catch(()=>({}));document.getElementById('err').textContent=j.error||'Ошибка'}}
 document.getElementById('pw').addEventListener('keydown',e=>{if(e.key==='Enter')login()});
 </script></body></html>
 HTML
@@ -256,55 +274,148 @@ HTML
 main_page() {
     local vjson
     vjson=$(build_values_json)
-    if [ -z "$vjson" ]; then
-        emit_headers html
-        printf 'jq не установлен или не смог собрать конфиг.\n'
-        return
-    fi
+    if [ -z "$vjson" ]; then emit_headers html; printf 'Не удалось собрать конфиг.\n'; return; fi
     emit_headers html
     cat << 'HTML_HEAD'
 <!DOCTYPE html>
 <html lang="ru"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Argus-K — настройки</title>
+<title>Argus-K — панель</title>
 <style>
-*{box-sizing:border-box}body{margin:0;font:14px/1.5 -apple-system,Segoe UI,Roboto,sans-serif;background:#0e1116;color:#e6e9ef}
-header{display:flex;align-items:center;justify-content:space-between;padding:14px 20px;background:#161b24;border-bottom:1px solid #232a35}
-h1{font-size:16px;margin:0;font-weight:600}
-h1 span{color:#3b82f6}
-main{max-width:760px;margin:0 auto;padding:16px}
-section{background:#161b24;border:1px solid #232a35;border-radius:12px;padding:16px 18px;margin-bottom:16px}
-section h2{font-size:14px;margin:0 0 12px;color:#9aa4b2;font-weight:600;text-transform:uppercase;letter-spacing:.04em}
-.row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid #1d242e}
+*{box-sizing:border-box}body{margin:0;font:14px/1.5 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;background:#0a0a0a;color:rgba(255,255,255,.85)}
+.layout{display:flex;min-height:100vh}
+.sider{width:190px;background:#000;flex:0 0 190px;display:flex;flex-direction:column;border-right:1px solid #1f1f1f}
+.logo{height:56px;display:flex;align-items:center;padding:0 20px;font-size:17px;font-weight:700;color:#fff;border-bottom:1px solid #1f1f1f}
+.logo b{color:#1890ff;margin-right:4px}
+.nav{padding:12px 8px;flex:1}
+.nav a{display:flex;align-items:center;height:40px;padding:0 12px;border-radius:6px;color:rgba(255,255,255,.65);cursor:pointer;font-size:13px;text-decoration:none;margin-bottom:2px}
+.nav a:hover{color:#fff;background:#1f1f1f}
+.nav a.active{color:#1890ff;background:rgba(24,144,255,.1)}
+.nav a .ic{width:20px;margin-right:10px;opacity:.8}
+.main{flex:1;display:flex;flex-direction:column;min-width:0}
+.header{height:56px;display:flex;align-items:center;justify-content:space-between;padding:0 24px;background:#000;border-bottom:1px solid #1f1f1f}
+.crumbs{font-size:13px;color:#8c8c8c}.crumbs b{color:#fff;font-weight:500}
+.header .btn{background:#141414;border:1px solid #303030;color:#e6e9ef;border-radius:6px;padding:6px 14px;font-size:13px;cursor:pointer}
+.content{flex:1;padding:24px;overflow:auto}
+.page{display:none}.page.active{display:block}
+h1.page-title{font-size:20px;font-weight:600;margin:0 0 20px;color:#fff}
+.grid{display:grid;gap:16px}
+.grid-4{grid-template-columns:repeat(4,1fr)}.grid-3{grid-template-columns:repeat(3,1fr)}.grid-2{grid-template-columns:repeat(2,1fr)}
+@media(max-width:900px){.grid-4,.grid-3{grid-template-columns:repeat(2,1fr)}.sider{width:60px;flex-basis:60px}.sider .nav a span.txt{display:none}}
+.card{background:#141414;border:1px solid #1f1f1f;border-radius:8px}
+.card .hd{padding:12px 16px;font-size:14px;font-weight:600;color:#fff;border-bottom:1px solid #1f1f1f}
+.card .bd{padding:16px}
+.stat{padding:16px}.stat .lbl{font-size:12px;color:#8c8c8c}.stat .val{font-size:26px;font-weight:600;color:#fff;margin-top:2px}
+.stat .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
+.dot.ok{background:#52c41a}.dot.warn{background:#faad14}.dot.err{background:#ff4d4f}.dot.off{background:#595959}
+.big-num{font-size:26px;font-weight:600;color:#fff}.big-num small{font-size:13px;color:#8c8c8c;font-weight:400}
+.mode-btn{flex:1;padding:12px;border-radius:6px;border:1px solid #303030;background:#1a1a1a;color:#e6e9ef;font-size:14px;font-weight:600;cursor:pointer;text-align:center}
+.mode-btn:hover{border-color:#1890ff;color:#1890ff}
+.mode-btn.on{background:#1890ff;border-color:#1890ff;color:#fff}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid #1d1d1d}
 .row:last-child{border-bottom:0}
-.row label{color:#c7cedb;flex:0 0 46%}
-.row input[type=text],.row input[type=password],.row input[type=number],.row select{flex:1;padding:8px 10px;border-radius:7px;border:1px solid #2b3341;background:#0e1116;color:#e6e9ef;font-size:14px}
-.switch{position:relative;width:42px;height:24px;flex:0 0 auto}
+.row label{color:rgba(255,255,255,.7);flex:0 0 44%;font-size:13px}
+.row input[type=text],.row input[type=password],.row input[type=number],.row select{flex:1;padding:8px 10px;border-radius:6px;border:1px solid #303030;background:#0a0a0a;color:#e6e9ef;font-size:13px;outline:none}
+.row input:focus,.row select:focus{border-color:#1890ff}
+.switch{position:relative;width:40px;height:22px;flex:0 0 auto}
 .switch input{opacity:0;width:0;height:0}
-.slider{position:absolute;inset:0;background:#2b3341;border-radius:24px;cursor:pointer;transition:.2s}
-.slider:before{content:"";position:absolute;height:18px;width:18px;left:3px;top:3px;background:#9aa4b2;border-radius:50%;transition:.2s}
-.switch input:checked+.slider{background:#3b82f6}
+.slider{position:absolute;inset:0;background:#303030;border-radius:22px;cursor:pointer;transition:.2s}
+.slider:before{content:"";position:absolute;height:16px;width:16px;left:3px;top:3px;background:#8c8c8c;border-radius:50%;transition:.2s}
+.switch input:checked+.slider{background:#1890ff}
 .switch input:checked+.slider:before{transform:translateX(18px);background:#fff}
-.actions{position:sticky;bottom:0;padding:14px 0;display:flex;gap:12px}
-.actions button{padding:11px 22px;border:0;border-radius:9px;font-size:14px;font-weight:600;cursor:pointer}
-.save{background:#3b82f6;color:#fff}
-.secondary{background:#232a35;color:#e6e9ef}
-.status{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:13px}
-.status b{color:#9aa4b2;font-weight:500}
-#toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#161b24;border:1px solid #232a35;padding:12px 18px;border-radius:10px;opacity:0;transition:.25s;pointer-events:none;max-width:90%}
-#toast.ok{border-color:#22c55e}#toast.err{border-color:#ef4444}
-details summary{cursor:pointer;color:#9aa4b2}
-.hint{color:#6b7482;font-size:12px}
+details summary{cursor:pointer;color:#8c8c8c;font-size:13px;padding:6px 0}
+.cfg{display:flex;align-items:center;justify-content:space-between;padding:10px 16px;border-bottom:1px solid #1d1d1d}
+.cfg:last-child{border-bottom:0}
+.cfg .nm{font-size:13px;color:#e6e9ef}
+.cfg .cur{font-size:11px;color:#52c41a;margin-left:8px}
+.cfg button{background:#1890ff;color:#fff;border:0;border-radius:6px;padding:5px 12px;font-size:12px;cursor:pointer}
+pre.log{background:#0a0a0a;border:1px solid #1f1f1f;border-radius:8px;padding:14px;font:12px/1.5 ui-monospace,Menlo,Consolas,monospace;color:#c7cedb;white-space:pre-wrap;word-break:break-word;max-height:60vh;overflow:auto}
+.legend{display:flex;gap:20px;justify-content:center;font-size:12px;color:#8c8c8c;margin-top:8px}
+.legend .d{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:6px}
+.d.up{background:#13c2c2}.d.down{background:#1890ff}
+.spin{color:#8c8c8c;font-size:13px;padding:20px;text-align:center}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#141414;border:1px solid #303030;padding:12px 20px;border-radius:8px;opacity:0;transition:.25s;pointer-events:none;z-index:99}
+.toast.ok{border-color:#52c41a}.toast.err{border-color:#ff4d4f}
 </style></head><body>
-<header><h1>Argus-K <span>панель</span></h1>
-<button class="secondary" style="padding:7px 14px;border:0;border-radius:8px;cursor:pointer" onclick="logout()">Выйти</button></header>
-<main>
-<section><h2>Состояние</h2><div class="status" id="status">Загрузка…</div></section>
+<div class="layout">
+<aside class="sider">
+<div class="logo"><b>◆</b>Argus-K</div>
+<nav class="nav">
+<a data-page="dash" class="active"><span class="ic">◧</span><span class="txt">Дашборд</span></a>
+<a data-page="settings"><span class="ic">⚙</span><span class="txt">Настройки</span></a>
+<a data-page="configs"><span class="ic">⇄</span><span class="txt">Конфиги</span></a>
+<a data-page="diag"><span class="ic">⌕</span><span class="txt">Диагностика</span></a>
+<a data-page="log"><span class="ic">≡</span><span class="txt">Лог</span></a>
+</nav>
+</aside>
+<div class="main">
+<header class="header">
+<div class="crumbs">Home / <b>Панель</b></div>
+<button class="btn" onclick="logout()">Выйти</button>
+</header>
+<div class="content">
+
+<section id="page-dash" class="page active">
+<h1 class="page-title">Дашборд</h1>
+<div class="grid grid-4">
+<div class="card stat"><div class="lbl">Xray</div><div class="val"><span class="dot off" id="st-xray"></span><span id="st-xray-t">—</span></div></div>
+<div class="card stat"><div class="lbl">Редирект (VPN)</div><div class="val"><span class="dot off" id="st-proxy"></span><span id="st-proxy-t">—</span></div></div>
+<div class="card stat"><div class="lbl">Конфиг</div><div class="val" style="font-size:14px;line-height:1.3" id="st-config">—</div></div>
+<div class="card stat"><div class="lbl">Режим</div><div class="val" style="font-size:14px" id="st-mode">—</div></div>
+</div>
+
+<div class="card" style="margin-top:16px"><div class="hd">Управление режимом</div>
+<div class="bd" style="display:flex;gap:10px">
+<button class="mode-btn" onclick="setMode('on')">ВКЛ прокси</button>
+<button class="mode-btn" onclick="setMode('off')">ВЫКЛ прокси</button>
+<button class="mode-btn" onclick="setMode('auto')">АВТО</button>
+<button class="mode-btn" onclick="setMode('next')">След. конфиг</button>
+</div></div>
+
+<div class="grid grid-2" style="margin-top:16px">
+<div class="card"><div class="hd">Трафик через VPN</div>
+<div class="bd"><div class="big-num" id="tr-up">0 B</div><div class="lbl" style="font-size:12px;color:#8c8c8c">отправлено (uplink)</div>
+<div class="big-num" style="margin-top:14px" id="tr-down">0 B</div><div class="lbl" style="font-size:12px;color:#8c8c8c">получено (downlink)</div></div></div>
+<div class="card"><div class="hd">Скорость</div>
+<div class="bd">
+<div style="display:flex;gap:24px;margin-bottom:10px">
+<div><div class="lbl" style="font-size:12px;color:#8c8c8c">Приём</div><div class="big-num" style="font-size:20px" id="sp-down">0 B/s</div></div>
+<div><div class="lbl" style="font-size:12px;color:#8c8c8c">Отдача</div><div class="big-num" style="font-size:20px" id="sp-up">0 B/s</div></div>
+</div>
+<svg id="chart" width="100%" height="160" viewBox="0 0 600 160" preserveAspectRatio="none"></svg>
+<div class="legend"><span><span class="d up"></span>Приём</span><span><span class="d down"></span>Отдача</span></div>
+<div class="lbl" style="font-size:11px;color:#595959;text-align:center;margin-top:6px" id="tr-err"></div>
+</div></div>
+</div>
+</section>
+
+<section id="page-settings" class="page">
+<h1 class="page-title">Настройки</h1>
 <form id="f" onsubmit="return false"></form>
-<div class="actions"><button class="save" onclick="save()">Сохранить и перезапустить</button>
-<button class="secondary" onclick="refreshStatus()">Обновить статус</button></div>
-</main>
-<div id="toast"></div>
+<div style="display:flex;gap:12px;margin-top:16px">
+<button class="mode-btn on" onclick="save()">Сохранить и перезапустить</button>
+</div>
+</section>
+
+<section id="page-configs" class="page">
+<h1 class="page-title">Конфиги VPN</h1>
+<div class="card"><div class="hd">Список (текущий подсвечен)</div><div class="bd" style="padding:0" id="cfg-list"><div class="spin">Загрузка…</div></div></div>
+<div style="display:flex;gap:12px;margin-top:16px"><button class="mode-btn" onclick="updateSub()">Обновить подписку</button></div>
+</section>
+
+<section id="page-diag" class="page">
+<h1 class="page-title">Диагностика</h1>
+<div style="margin-bottom:12px"><button class="mode-btn" style="flex:0 0 auto;padding:10px 20px" onclick="runDiag()">Запустить диагностику</button></div>
+<pre class="log" id="diag-out">Нажмите «Запустить диагностику».</pre>
+</section>
+
+<section id="page-log" class="page">
+<h1 class="page-title">Лог Argus-K</h1>
+<pre class="log" id="log-out">Загрузка…</pre>
+</section>
+
+</div></div></div>
+<div class="toast" id="toast"></div>
 <script>
 HTML_HEAD
 
@@ -312,7 +423,6 @@ HTML_HEAD
 
     cat << 'HTML_BODY'
 const FIELDS=[
- // [key, label, type, section]  type: text|password|toggle|select|num
  {key:'SUBSCRIPTION_URL',label:'Ссылка на подписку',type:'text',s:'subscription'},
  {key:'HAPP_HWID',label:'HWID',type:'text',s:'subscription'},
  {key:'HAPP_UA_DEVICE_ID',label:'UA Device ID',type:'text',s:'subscription'},
@@ -351,70 +461,68 @@ const TUNING=[
  {key:'CONFIG_RETRY_BACKOFF',label:'Откат при неудаче обновления (с)'},
  {key:'MAX_CONFIGS_PER_SCAN',label:'Конфигов за фоновый скан'},
 ];
-const SECTIONS={subscription:'Подписка (Happ)',telegram:'Telegram',routing:'Маршрутизация',network:'Сеть',dpi:'Обходчик DPI',tuning:'Тюнинг'};
+const SEC={subscription:'Подписка (Happ)',telegram:'Telegram',routing:'Маршрутизация',network:'Сеть',dpi:'Обходчик DPI',tuning:'Тюнинг'};
 const form=document.getElementById('f');
-function mkRow(f){
- const row=document.createElement('div');row.className='row';
- const lab=document.createElement('label');lab.textContent=f.label;row.appendChild(lab);
- if(f.type==='toggle'){
-   const sw=document.createElement('label');sw.className='switch';
-   sw.innerHTML='<input type="checkbox" id="f_'+f.key+'"><span class="slider"></span>';
-   row.appendChild(sw);
- } else if(f.type==='select'){
-   const s=document.createElement('select');s.id='f_'+f.key;
-   (f.opts||[]).forEach(o=>{const x=document.createElement('option');x.value=o;x.textContent=o;s.appendChild(x)});
-   row.appendChild(s);
- } else {
-   const i=document.createElement('input');i.id='f_'+f.key;
-   i.type=f.type==='password'?'password':(f.type==='num'?'number':'text');
-   row.appendChild(i);
- }
- return row;
-}
-function renderSection(key,fields){
- const sec=document.createElement('section');
- const h=document.createElement('h2');h.textContent=SECTIONS[key];sec.appendChild(h);
- fields.forEach(f=>sec.appendChild(mkRow(f)));
- form.appendChild(sec);
-}
-['subscription','telegram','routing','network','dpi'].forEach(k=>renderSection(k,FIELDS.filter(f=>f.s===k)));
-// тюнинг в details
-const det=document.createElement('details');
-det.innerHTML='<summary>Тюнинг (расширенные параметры)</summary>';
-const tsec=document.createElement('section');const th=document.createElement('h2');th.textContent='Тюнинг';tsec.appendChild(th);
-TUNING.forEach(f=>{const f2=Object.assign({},f,{type:'num',s:'tuning'});tsec.appendChild(mkRow(f2))});
-det.appendChild(tsec);form.appendChild(det);
-// заполнить значениями
-for(const f of FIELDS){
- const el=document.getElementById('f_'+f.key);if(!el)continue;
- const v=VALUES[f.key]||'';
- if(f.type==='toggle')el.checked=(v==='yes');
- else el.value=v;
-}
-for(const f of TUNING){
- const el=document.getElementById('f_'+f.key);if(!el)continue;
- el.value=VALUES[f.key]||'';
-}
-function collect(){
- const out={};
- for(const f of FIELDS){const el=document.getElementById('f_'+f.key);
-   if(f.type==='toggle')out[f.key]=el.checked?'yes':'no';else out[f.key]=el.value;}
- for(const f of TUNING){const el=document.getElementById('f_'+f.key);out[f.key]=el.value;}
- return out;
-}
-function toast(msg,ok){const t=document.getElementById('toast');t.textContent=msg;t.className=ok?'ok':'err';t.style.opacity=1;setTimeout(()=>t.style.opacity=0,3500)}
-async function save(){
- const r=await fetch(location.pathname+'?action=save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(collect())});
- let j;try{j=await r.json()}catch(e){toast('Ошибка сети',false);return}
- if(j.ok){toast('Сохранено. Перезапуск…',true);setTimeout(refreshStatus,1500)}else{toast('Ошибка: '+(j.error||'?'),false)}
-}
-async function refreshStatus(){
- const r=await fetch(location.pathname+'?action=status');const j=await r.json().catch(()=>({xray:'?',proxy:'?',config:'—',log:''}));
- const s=document.getElementById('status');
- s.innerHTML='<b>Xray</b><span>'+j.xray+'</span><b>Редирект</b><span>'+j.proxy+'</span><b>Конфиг</b><span>'+(j.config||'—')+'</span><b>Лог</b><span class="hint">'+((j.log||'').split('|').join(' · '))+'</span>';
-}
+
+function toast(m,ok){const t=document.getElementById('toast');t.textContent=m;t.className=ok?'ok':'err';t.style.opacity=1;setTimeout(()=>t.style.opacity=0,3500)}
+function fmtB(n){if(n==null)n=0;const u=['B','KB','MB','GB','TB'];let i=0;while(n>=1024&&i<4){n/=1024;i++}return n.toFixed(n<10&&i>0?2:0)+' '+u[i]}
+
+function nav(){document.querySelectorAll('.nav a').forEach(a=>{a.onclick=()=>{document.querySelectorAll('.nav a').forEach(x=>x.classList.remove('active'));a.classList.add('active');document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));document.getElementById('page-'+a.dataset.page).classList.add('active')}})}
+nav();
+
+function mkRow(f){const r=document.createElement('div');r.className='row';const l=document.createElement('label');l.textContent=f.label;r.appendChild(l);
+ if(f.type==='toggle'){const sw=document.createElement('label');sw.className='switch';sw.innerHTML='<input type="checkbox" id="f_'+f.key+'"><span class="slider"></span>';r.appendChild(sw)}
+ else if(f.type==='select'){const s=document.createElement('select');s.id='f_'+f.key;(f.opts||[]).forEach(o=>{const x=document.createElement('option');x.value=o;x.textContent=o;s.appendChild(x)});r.appendChild(s)}
+ else{const i=document.createElement('input');i.id='f_'+f.key;i.type=f.type==='password'?'password':(f.type==='num'?'number':'text');r.appendChild(i)}
+ return r}
+function secCard(title){const c=document.createElement('div');c.className='card';c.style.marginTop='16px';const h=document.createElement('div');h.className='hd';h.textContent=title;c.appendChild(h);const b=document.createElement('div');b.className='bd';c.appendChild(b);return [c,b]}
+['subscription','telegram','routing','network','dpi'].forEach(k=>{const [c,b]=secCard(SEC[k]);FIELDS.filter(f=>f.s===k).forEach(f=>b.appendChild(mkRow(f)));form.appendChild(c)});
+const det=document.createElement('details');det.style.marginTop='16px';det.innerHTML='<summary>Тюнинг (расширенные параметры)</summary>';
+const [tc,tb]=secCard(SEC.tuning);TUNING.forEach(f=>{tb.appendChild(mkRow(Object.assign({},f,{type:'num',s:'tuning'})))});det.appendChild(tc);form.appendChild(det);
+
+for(const f of FIELDS){const el=document.getElementById('f_'+f.key);if(!el)continue;const v=VALUES[f.key]||'';if(f.type==='toggle')el.checked=(v==='yes');else el.value=v}
+for(const f of TUNING){const el=document.getElementById('f_'+f.key);if(!el)continue;el.value=VALUES[f.key]||''}
+
+function collect(){const o={};for(const f of FIELDS){const el=document.getElementById('f_'+f.key);if(f.type==='toggle')o[f.key]=el.checked?'yes':'no';else o[f.key]=el.value}for(const f of TUNING){o[f.key]=document.getElementById('f_'+f.key).value}return o}
+async function save(){const r=await fetch(location.pathname+'?action=save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(collect())});let j;try{j=await r.json()}catch(e){toast('Ошибка сети',false);return}if(j.ok){toast('Сохранено, перезапуск…',true)}else{toast('Ошибка: '+(j.error||'?'),false)}}
+
+async function refreshStatus(){let j;try{j=await(await fetch(location.pathname+'?action=status')).json()}catch(e){return}
+ const xr=j.xray==='running';document.getElementById('st-xray').className='dot '+(xr?'ok':'err');document.getElementById('st-xray-t').textContent=xr?'запущен':'остановлен';
+ document.getElementById('st-proxy').className='dot '+(j.proxy==='on'?'ok':'off');document.getElementById('st-proxy-t').textContent=j.proxy==='on'?'вкл':'выкл';
+ document.getElementById('st-config').textContent=j.config||'—';document.getElementById('st-mode').textContent=(j.proxy==='on'?'VPN включён':'прямой доступ')}
+
+async function setMode(m){const r=await fetch(location.pathname+'?action=mode',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:m})});let j;try{j=await r.json()}catch(e){toast('Ошибка сети',false);return}if(j.ok){toast('Команда отправлена',true);setTimeout(refreshStatus,1500)}else{toast('Ошибка: '+j.error,false)}}
+
+async function loadConfigs(){const j=await(await fetch(location.pathname+'?action=configs')).json();const el=document.getElementById('cfg-list');el.innerHTML='';
+ if(!j.configs||!j.configs.length){el.innerHTML='<div class="spin">Конфигов нет</div>';return}
+ j.configs.forEach(nm=>{const d=document.createElement('div');d.className='cfg';const nmEl=document.createElement('span');nmEl.className='nm';nmEl.textContent=nm;
+  if(nm===j.current)nmEl.innerHTML+='<span class="cur">● текущий</span>';
+  const b=document.createElement('button');b.textContent='Переключить';b.onclick=()=>{fetch(location.pathname+'?action=switch',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:nm})}).then(r=>r.json()).then(x=>{toast(x.ok?'Переключаем…':'Ошибка: '+x.error,x.ok);setTimeout(loadConfigs,1500)})};
+  d.appendChild(nmEl);d.appendChild(b);el.appendChild(d)})}
+
+async function runDiag(){document.getElementById('diag-out').textContent='Выполняется…';const j=await(await fetch(location.pathname+'?action=diag')).json();document.getElementById('diag-out').textContent=j.report||'Нет данных'}
+
+async function loadLog(){const j=await(await fetch(location.pathname+'?action=log')).json();document.getElementById('log-out').textContent=j.log||'(пусто)'}
+
+const SAMPLES=[];let lastUp=null,lastDown=null;
+function drawChart(){const svg=document.getElementById('chart');const W=600,H=160;let max=1;SAMPLES.forEach(s=>{if(s.u>max)max=s.u;if(s.d>max)max=s.d});
+ const px=i=>i/((SAMPLES.length-1)||1)*(W-6)+3;
+ function area(key){if(SAMPLES.length<2)return '';let p='M'+px(0)+' '+(H-3-SAMPLES[0][key]/max*(H-20));for(let i=1;i<SAMPLES.length;i++)p+=' L'+px(i)+' '+(H-3-SAMPLES[i][key]/max*(H-20));p+=' L'+px(SAMPLES.length-1)+' '+(H-3)+' L'+px(0)+' '+(H-3)+' Z';return p}
+ svg.innerHTML='<line x1="3" y1="'+(H-3)+'" x2="'+(W-3)+'" y2="'+(H-3)+'" stroke="#303030"/>'
+  +(SAMPLES.length>1?'<path d="'+area('d')+'" fill="rgba(24,144,255,.25)" stroke="#1890ff" stroke-width="1.5"/>':'')
+  +(SAMPLES.length>1?'<path d="'+area('u')+'" fill="rgba(19,194,194,.25)" stroke="#13c2c2" stroke-width="1.5"/>':'')}
+async function pollTraffic(){let j;try{j=await(await fetch(location.pathname+'?action=traffic')).json()}catch(e){return}
+ if(j.error){document.getElementById('tr-err').textContent=j.error;return}document.getElementById('tr-err').textContent='';
+ document.getElementById('tr-up').textContent=fmtB(j.up);document.getElementById('tr-down').textContent=fmtB(j.down);
+ if(lastUp!=null){const du=Math.max(0,j.up-lastUp),dd=Math.max(0,j.down-lastDown);const spU=du/2,spD=dd/2;
+  document.getElementById('sp-up').textContent=fmtB(spU)+'/s';document.getElementById('sp-down').textContent=fmtB(spD)+'/s';
+  SAMPLES.push({u:spU,d:spD});if(SAMPLES.length>60)SAMPLES.shift();drawChart()}
+ lastUp=j.up;lastDown=j.down}
+
+refreshStatus();loadConfigs();loadLog();setInterval(refreshStatus,5000);setInterval(loadLog,8000);setInterval(pollTraffic,2000);pollTraffic();
+
 async function logout(){await fetch(location.pathname+'?action=logout');location.reload()}
-refreshStatus();
+async function updateSub(){const r=await fetch(location.pathname+'?action=update',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});let j;try{j=await r.json()}catch(e){return}toast(j.ok?'Обновление подписки запущено':'Ошибка',!!j.ok)}
 </script></body></html>
 HTML_BODY
 }
@@ -424,23 +532,25 @@ HTML_BODY
 case "$METHOD" in
     POST)
         case "$QUERY" in
-            action=login) do_login ;;
-            action=save)  do_save ;;
+            action=login)  do_login ;;
+            action=save)   do_save ;;
+            action=switch) do_switch ;;
+            action=mode)   do_mode ;;
+            action=update) do_update ;;
             action=logout) do_logout ;;
             *) error_json "неизвестное действие" ;;
-        esac
-        ;;
+        esac ;;
     GET)
         case "$QUERY" in
             action=status) do_status ;;
+            action=configs) do_configs ;;
+            action=diag)   do_diag ;;
+            action=log)    do_log ;;
+            action=traffic) do_traffic ;;
             action=logout) do_logout ;;
             *)
-                if authed; then main_page; else login_page; fi
-                ;;
-        esac
-        ;;
+                if authed; then main_page; else login_page; fi ;;
+        esac ;;
     *)
-        emit_headers json
-        printf '{"ok":false,"error":"method not allowed"}\n'
-        ;;
+        emit_headers json; printf '{"ok":false,"error":"method not allowed"}\n' ;;
 esac

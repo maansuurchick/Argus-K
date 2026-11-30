@@ -1,6 +1,6 @@
 #!/bin/sh
 # ============================================================================
-# argus-k.sh  (v5.8.24)
+# argus-k.sh  (v5.8.25)
 # BusyBox ash / KeeneticOS + Entware.
 #
 # Argus-K — автоматическое управление Xray на роутерах Keenetic
@@ -400,6 +400,7 @@ fix_config_ports() {
         ' "$file" > "$file.tmp" 2>/dev/null; then
         mv "$file.tmp" "$file"
         inject_split_routing "$file"
+        ensure_stats_api "$file"
         return 0
     fi
     rm -f "$file.tmp"
@@ -425,6 +426,36 @@ ensure_dns_hijack() {
     fi
     rm -f "$file.tmp"
     log "WARNING: не удалось добавить dns-out в $(basename "$file")"
+    return 1
+}
+
+# Включает в конфиг Stats API Xray (счётчики трафика для веб-панели).
+# Идемпотентно: добавляет только отсутствующие куски. API слушает только
+# на 127.0.0.1, наружу не торчит.
+ensure_stats_api() {
+    local file="$1"
+    [ -f "$file" ] || return 1
+    command -v jq >/dev/null 2>&1 || return 0
+    local api_port="${XRAY_API_PORT:-10085}"
+    if jq --argjson apiport "$api_port" '
+        (.stats //= {})
+        | (.api //= {"tag":"api","services":["StatsService"]})
+        | (if ([.inbounds[]? | select(.tag == "api")] | length) == 0
+           then .inbounds += [{"tag":"api","listen":"127.0.0.1","port":$apiport,"protocol":"dokodemo-door","settings":{"address":"127.0.0.1"}}]
+           else . end)
+        | (if ([.outbounds[]? | select(.tag == "api")] | length) == 0
+           then .outbounds += [{"tag":"api","protocol":"freedom"}]
+           else . end)
+        | (.routing.rules //= [])
+        | (if ([.routing.rules[]? | select(.outboundTag == "api")] | length) == 0
+           then .routing.rules = [{"type":"field","inboundTag":["api"],"outboundTag":"api"}] + .routing.rules
+           else . end)
+    ' "$file" > "$file.tmp" 2>/dev/null && [ -s "$file.tmp" ]; then
+        mv "$file.tmp" "$file"
+        return 0
+    fi
+    rm -f "$file.tmp"
+    log "WARNING: не удалось добавить stats API в $(basename "$file")"
     return 1
 }
 
@@ -1850,6 +1881,31 @@ $log_text"
     done
 }
 
+# ============================ КОМАНДЫ ВЕБ-ПАНЕЛИ =============================
+# Веб-панель пишет команду в $STATE_DIR/panel_cmd.txt, главный цикл её
+# выполняет. Формат: одна строка ("on" | "off" | "auto" | "next" | "use <имя>"
+# | "update" | "restart"). Так панель не лезет во внутренности Argus-K.
+process_panel_cmd() {
+    local f="$STATE_DIR/panel_cmd.txt"
+    [ -f "$f" ] || return 0
+    local raw cmd arg
+    raw=$(cat "$f" 2>/dev/null)
+    rm -f "$f"
+    [ -z "$raw" ] && return 0
+    cmd=$(echo "$raw" | awk '{print tolower($1)}')
+    arg=$(echo "$raw" | cut -s -d' ' -f2-)
+    case "$cmd" in
+        on)      MANUAL_MODE=1; MANUAL_PROXY="on";  save_manual_mode; save_manual_proxy; add_yandex_dns; enable_redirect; z2k_stop ;;
+        off)     MANUAL_MODE=1; MANUAL_PROXY="off"; save_manual_mode; save_manual_proxy; remove_yandex_dns; disable_redirect; z2k_start ;;
+        auto)    MANUAL_MODE=0; save_manual_mode; rm -f "$WHITELIST_CACHE_FILE"; STATE="__RECHECK__" ;;
+        next)    switch_config ;;
+        use)     [ -n "$arg" ] && use_config_by_name "$arg" ;;
+        update)  update_configs_from_subscription && scan_configs_liveness ;;
+        restart) kill_main_xray; start_main_xray "$CURRENT_CONFIG"; set_xray_rules; load_proxy_state; [ "$PROXY_STATE" = "on" ] && enable_redirect ;;
+        *)       log "panel: неизвестная команда: $raw" ;;
+    esac
+}
+
 # ============================================================================
 # ЗАЩИТА ОТ ДУБЛЕЙ И СТАРТ
 # ============================================================================
@@ -1956,7 +2012,7 @@ send_tg "🟢 Argus-K запущен (конфиг: $(basename "$CURRENT_CONFIG"
 start_background_monitor
 start_tg_poller
 
-log "=== Argus-K запущен (v5.8.24) ==="
+log "=== Argus-K запущен (v5.8.25) ==="
 sleep 10
 
 STATE="UNKNOWN"
@@ -1969,6 +2025,7 @@ while true; do
     load_manual_mode
     load_proxy_state
     process_tg_commands
+    process_panel_cmd
 
     if configs_need_update; then
         if update_configs_from_subscription; then
