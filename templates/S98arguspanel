@@ -1,44 +1,62 @@
 #!/bin/sh
 # S98arguspanel — автозагрузка веб-панели Argus-K.
-# Служит статику из /opt/share/argus-k-panel и CGI из .../cgi-bin/.
-# Сервер: uhttpd (предпочтительно), либо busybox httpd (запасной).
+# Сервер (первый доступный): lighttpd (+mod_cgi) -> uhttpd -> busybox httpd.
 
 PANEL_CONF="/opt/etc/argus-k-panel.conf"
 DOCROOT="/opt/share/argus-k-panel"
-PORT="8081"
-BIND="0.0.0.0"
+PORT="8081"; BIND="0.0.0.0"
 PIDFILE="/tmp/argus-k-panel/httpd.pid"
+LTCONF="/tmp/argus-k-panel/lighttpd.conf"
 
 [ -f "$PANEL_CONF" ] && . "$PANEL_CONF"
 
+mkdir -p "$DOCROOT/cgi-bin" "$(dirname "$PIDFILE")"
+
 case "$1" in
     start)
-        mkdir -p "$DOCROOT/cgi-bin" "$(dirname "$PIDFILE")"
         if [ -z "$PANEL_PASSWORD" ] || echo "$PANEL_PASSWORD" | grep -q "ВСТАВЬТЕ_"; then
-            echo "Панель не настроена: задайте PANEL_PASSWORD в $PANEL_CONF"
-            exit 1
+            echo "Панель не настроена: задайте PANEL_PASSWORD в $PANEL_CONF"; exit 1
         fi
-        if command -v uhttpd >/dev/null 2>&1; then
-            uhttpd -p "$BIND:$PORT" -h "$DOCROOT" >/dev/null 2>&1
+        SERVER=""
+        if command -v lighttpd >/dev/null 2>&1; then
+            SERVER="lighttpd"
+            cat > "$LTCONF" <<EOF
+server.port = $PORT
+server.bind = "$BIND"
+server.document-root = "$DOCROOT"
+server.username = "root"
+server.groupname = "root"
+server.modules = ( "mod_staticfile", "mod_cgi" )
+cgi.assign = ( ".cgi" => "" )
+EOF
+            lighttpd -f "$LTCONF"
+        elif command -v uhttpd >/dev/null 2>&1; then
+            SERVER="uhttpd"
+            uhttpd -p "$BIND:$PORT" -h "$DOCROOT"
+        elif busybox --list 2>/dev/null | grep -qx httpd; then
+            SERVER="busybox httpd"
+            busybox httpd -f -p "$BIND:$PORT" -h "$DOCROOT" >/dev/null 2>&1 &
+            echo $! > "$PIDFILE"
         elif command -v httpd >/dev/null 2>&1; then
+            SERVER="httpd"
             httpd -f -p "$BIND:$PORT" -h "$DOCROOT" >/dev/null 2>&1 &
             echo $! > "$PIDFILE"
         else
-            echo "Нет HTTP-сервера. Установите: opkg install uhttpd"
-            exit 1
+            echo "Нет HTTP-сервера. Установите: opkg install lighttpd lighttpd-mod-cgi"; exit 1
         fi
         sleep 1
-        # Самопроверка: CGI должен отдать HTTP-заголовок, а не исходник скрипта.
         if curl -s --max-time 3 "http://127.0.0.1:$PORT/cgi-bin/argus-k-panel.cgi" 2>/dev/null \
              | head -1 | grep -qi "Content-Type\|DOCTYPE"; then
-            echo "Панель Argus-K: http://$BIND:$PORT/cgi-bin/argus-k-panel.cgi"
+            echo "Панель Argus-K ($SERVER): http://$BIND:$PORT/cgi-bin/argus-k-panel.cgi"
         else
-            echo "WARNING: CGI не сработал — проверьте поддержку CGI в HTTP-сервере (opkg install uhttpd)"
+            echo "WARNING: CGI не сработал ($SERVER) — проверь $DOCROOT/cgi-bin/argus-k-panel.cgi"
         fi
         ;;
     stop)
         [ -f "$PIDFILE" ] && kill "$(cat "$PIDFILE")" 2>/dev/null
+        pkill -f "lighttpd -f .*argus-k-panel" 2>/dev/null
         pkill -f "uhttpd.*:$PORT" 2>/dev/null
+        pkill -f "busybox httpd.*:$PORT" 2>/dev/null
         pkill -f "httpd -f -p $BIND:$PORT" 2>/dev/null
         rm -f "$PIDFILE"
         echo "Панель остановлена"

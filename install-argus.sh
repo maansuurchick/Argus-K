@@ -1036,8 +1036,8 @@ cat << 'HELP'
   - Telegram-бот, туннель для TG, split routing;
   - сеть, обходчик DPI, тюнинг-параметры.
 
-Работает на Keenetic + Entware. Нужен uhttpd (ставится
-автоматически) или busybox httpd.
+Работает на Keenetic + Entware. Нужен lighttpd (+mod_cgi,
+ставится автоматически) или busybox httpd.
 ============================================================
 HELP
 
@@ -1045,13 +1045,20 @@ printf "Настроить веб-панель? (y/N): "
 read WANT_PANEL
 case "$WANT_PANEL" in
     y|Y|yes|YES)
-        if ! command -v uhttpd >/dev/null 2>&1 && ! command -v httpd >/dev/null 2>&1; then
-            echo "Устанавливаю uhttpd..."
+        SERVER_OK=0
+        command -v lighttpd >/dev/null 2>&1 && SERVER_OK=1
+        command -v uhttpd >/dev/null 2>&1 && SERVER_OK=1
+        command -v httpd >/dev/null 2>&1 && SERVER_OK=1
+        busybox --list 2>/dev/null | grep -qx httpd && SERVER_OK=1
+        if [ "$SERVER_OK" -eq 0 ]; then
+            echo "Устанавливаю lighttpd (+mod_cgi)..."
             opkg update >/dev/null 2>&1 || true
-            opkg install uhttpd >/dev/null 2>&1 || true
+            opkg install lighttpd lighttpd-mod-cgi >/dev/null 2>&1 || true
+            command -v lighttpd >/dev/null 2>&1 && SERVER_OK=1
         fi
-        if ! command -v uhttpd >/dev/null 2>&1 && ! command -v httpd >/dev/null 2>&1; then
-            echo "Не удалось установить HTTP-сервер (uhttpd)."
+        if [ "$SERVER_OK" -eq 0 ]; then
+            echo "Не удалось установить HTTP-сервер."
+            echo "Вручную: opkg update && opkg install lighttpd lighttpd-mod-cgi"
         else
             printf "Порт панели [8081]: "
             read PANEL_PORT

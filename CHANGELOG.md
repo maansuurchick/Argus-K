@@ -2,6 +2,11 @@
 
 Все значимые изменения в проекте Argus-K.
 
+## [5.8.28] — 2026-11-30
+
+### Исправлено
+- Веб-панель: uhttpd отсутствует в Entware — сервер теперь lighttpd (+lighttpd-mod-cgi, ставится автоматически), с фолбэком на busybox httpd/uhttpd. S98arguspanel генерирует lighttpd.conf (root, mod_cgi, cgi.assign .cgi).
+
 ## [5.8.27] — 2026-11-30
 
 ### Исправлено
