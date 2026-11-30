@@ -1,6 +1,6 @@
 #!/bin/sh
 # ============================================================================
-# argus-k.sh  (v5.8.25)
+# argus-k.sh  (v5.8.26)
 # BusyBox ash / KeeneticOS + Entware.
 #
 # Argus-K — автоматическое управление Xray на роутерах Keenetic
@@ -93,7 +93,10 @@ XRAY_BIN=$(command -v xray || echo "/opt/sbin/xray")
 # или /opt/etc/xray/). Безусловный export ломал Xray после обновления на
 # роутерах, где /opt/share/xray ещё пуст.
 XRAY_ASSET_DIR="${XRAY_ASSET_DIR:-/opt/share/xray}"
-if [ -s "$XRAY_ASSET_DIR/geoip.dat" ] || [ -s "$XRAY_ASSET_DIR/geosite.dat" ]; then
+# Только если ОБА файла на месте: неполный каталог хуже пустого — Xray
+# стал бы искать второй файл именно тут и упал. Оба файла есть -> указываем
+# на каталог; иначе пусть Xray ищет геоданные стандартно.
+if [ -s "$XRAY_ASSET_DIR/geoip.dat" ] && [ -s "$XRAY_ASSET_DIR/geosite.dat" ]; then
     export XRAY_LOCATION_ASSET="$XRAY_ASSET_DIR"
 fi
 IPT_BIN="/opt/sbin/iptables"
@@ -2022,7 +2025,7 @@ send_tg "🟢 Argus-K запущен (конфиг: $(basename "$CURRENT_CONFIG"
 start_background_monitor
 start_tg_poller
 
-log "=== Argus-K запущен (v5.8.25) ==="
+log "=== Argus-K запущен (v5.8.26) ==="
 sleep 10
 
 STATE="UNKNOWN"

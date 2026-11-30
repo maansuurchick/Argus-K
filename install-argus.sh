@@ -180,15 +180,20 @@ done
 # XTLS/Xray-rules-dat (больше категорий, чем lite из архива Xray-core).
 ensure_geodata() {
     mkdir -p /opt/share/xray
-    local d
+    local d a
     for d in geoip geosite; do
         [ -s "/opt/share/xray/$d.dat" ] && continue
         echo "Скачиваю $d.dat..."
-        if curl -fsSL --connect-timeout 15 --max-time 180 \
-            "https://github.com/XTLS/Xray-rules-dat/releases/latest/download/$d.dat" \
-            -o "/opt/share/xray/$d.dat" 2>/dev/null && [ -s "/opt/share/xray/$d.dat" ]; then
-            echo "OK $d.dat"
-        else
+        for a in 1 2 3; do
+            if curl -fsSL --connect-timeout 15 --max-time 300 \
+                "https://github.com/XTLS/Xray-rules-dat/releases/latest/download/$d.dat" \
+                -o "/opt/share/xray/$d.dat" 2>/dev/null && [ -s "/opt/share/xray/$d.dat" ]; then
+                echo "OK $d.dat"
+                break
+            fi
+            [ "$a" -lt 3 ] && sleep 3
+        done
+        if [ ! -s "/opt/share/xray/$d.dat" ]; then
             echo "  не удалось скачать $d.dat"
             rm -f "/opt/share/xray/$d.dat"
         fi
