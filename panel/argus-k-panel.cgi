@@ -205,7 +205,9 @@ do_traffic() {
     local up=0 down=0 err="" stats
     if [ -x "$XRAY_BIN_LOCAL" ]; then
         stats=$("$XRAY_BIN_LOCAL" api statsquery --server="127.0.0.1:$XRAY_API_PORT" -pattern "inbound>>>" 2>/dev/null)
-        if [ -n "$stats" ] && printf '%s' "$stats" | jq -e '.stat' >/dev/null 2>&1; then
+        # API жив, если вернулся валидный JSON-объект ({} без счётчиков = 0 трафика,
+        # это нормально; Xray регистрирует счётчики лениво, при первом трафике).
+        if printf '%s' "$stats" | jq -e 'type == "object"' >/dev/null 2>&1; then
             up=$(printf '%s' "$stats" | jq '[.stat[]? | select(.name | endswith("traffic>>>uplink")) | (.value // 0)] | add // 0' 2>/dev/null)
             down=$(printf '%s' "$stats" | jq '[.stat[]? | select(.name | endswith("traffic>>>downlink")) | (.value // 0)] | add // 0' 2>/dev/null)
             [ -n "$up" ] || up=0
