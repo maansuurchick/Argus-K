@@ -961,14 +961,14 @@ if [ -z "$Z2K_CHOICE" ] || [ "$Z2K_CHOICE" != "skip" ]; then
         5) Z2K_TYPE="z2k";    Z2K_INIT="/opt/etc/init.d/S99zapret2" ;;
         6) Z2K_TYPE="b4";     Z2K_INIT="/opt/etc/init.d/S99b4" ;;
         7) Z2K_TYPE="z4r";    Z2K_INIT="/opt/etc/init.d/S90-zapret" ;;
-        8) Z2K_TYPE="custom"; Z2K_INIT="/opt/etc/init.d/S99d2k"; Z2K_STATUS_PATTERN="d2k" ;;
-        9)
+        8)
             Z2K_TYPE="custom"
             printf "Полный путь к init-скрипту: "
             read Z2K_INIT
             printf "Паттерн процесса для детекта (Enter — пропустить): "
             read Z2K_STATUS_PATTERN
             ;;
+        9) Z2K_TYPE="custom"; Z2K_INIT="/opt/etc/init.d/S99d2k"; Z2K_STATUS_PATTERN="d2k" ;;
         *)
             echo "Неизвестный выбор."
             Z2K_TYPE="none"; Z2K_INIT=""
