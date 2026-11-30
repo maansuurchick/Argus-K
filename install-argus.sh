@@ -39,6 +39,7 @@ CUR_TG_TUNNEL=$(load_current_value TG_TUNNEL_ENABLED)
 CUR_SPLIT=$(load_current_value SPLIT_ROUTING_ENABLED)
 CUR_Z2K_TYPE=$(load_current_value Z2K_TYPE)
 CUR_Z2K_INIT=$(load_current_value Z2K_INIT)
+CUR_Z2K_STATUS_PATTERN=$(load_current_value Z2K_STATUS_PATTERN)
 CUR_WAN_IF=$(load_current_value WAN_IF)
 CUR_LOCAL_NET=$(load_current_value LOCAL_NET)
 CUR_ROUTER_IP=$(load_current_value ROUTER_IP)
@@ -924,6 +925,7 @@ cat << 'MENU'
   6) b4 (DPI bypass)              /opt/etc/init.d/S99b4
   7) z4r (zapret4rocket)          /opt/etc/init.d/S90-zapret
   8) Другой — укажу путь вручную
+  9) d2k                           /opt/etc/init.d/S99d2k
 ============================================================
 MENU
 
@@ -938,6 +940,7 @@ if [ "$IS_UPDATE" -eq 1 ] && is_filled "$CUR_Z2K_TYPE"; then
         *)
             Z2K_TYPE="$CUR_Z2K_TYPE"
             Z2K_INIT="$CUR_Z2K_INIT"
+            Z2K_STATUS_PATTERN="$CUR_Z2K_STATUS_PATTERN"
             Z2K_CHOICE="skip"
             echo "  оставляю"
             ;;
@@ -945,10 +948,11 @@ if [ "$IS_UPDATE" -eq 1 ] && is_filled "$CUR_Z2K_TYPE"; then
 fi
 
 if [ -z "$Z2K_CHOICE" ] || [ "$Z2K_CHOICE" != "skip" ]; then
-    printf "Ваш выбор [1-8]: "
+    printf "Ваш выбор [1-9]: "
     read Z2K_CHOICE
     Z2K_TYPE="none"
     Z2K_INIT=""
+    Z2K_STATUS_PATTERN=""
     case "$Z2K_CHOICE" in
         1) Z2K_TYPE="none"; Z2K_INIT="" ;;
         2) Z2K_TYPE="nfqws";  Z2K_INIT="/opt/etc/init.d/S51nfqws" ;;
@@ -957,10 +961,13 @@ if [ -z "$Z2K_CHOICE" ] || [ "$Z2K_CHOICE" != "skip" ]; then
         5) Z2K_TYPE="z2k";    Z2K_INIT="/opt/etc/init.d/S99zapret2" ;;
         6) Z2K_TYPE="b4";     Z2K_INIT="/opt/etc/init.d/S99b4" ;;
         7) Z2K_TYPE="z4r";    Z2K_INIT="/opt/etc/init.d/S90-zapret" ;;
-        8)
+        8) Z2K_TYPE="custom"; Z2K_INIT="/opt/etc/init.d/S99d2k"; Z2K_STATUS_PATTERN="d2k" ;;
+        9)
             Z2K_TYPE="custom"
             printf "Полный путь к init-скрипту: "
             read Z2K_INIT
+            printf "Паттерн процесса для детекта (Enter — пропустить): "
+            read Z2K_STATUS_PATTERN
             ;;
         *)
             echo "Неизвестный выбор."
@@ -1004,6 +1011,7 @@ echo "  TG_TOKEN          = ${TG_TOKEN:-(не настроен)}"
 echo "  TG_CHAT_IDS       = ${TG_CHAT_IDS:-(не настроены)}"
 echo "  Z2K_TYPE          = $Z2K_TYPE"
 echo "  Z2K_INIT          = ${Z2K_INIT:-(не используется)}"
+echo "  Z2K_PATTERN       = ${Z2K_STATUS_PATTERN:-(нет)}"
 echo ""
 printf "Записать в конфиг? (y/N): "
 read CONFIRM
@@ -1021,6 +1029,7 @@ ESC_UA_ID=$(sed_escape_repl "$UA_ID")
 ESC_DEVICE_MODEL=$(sed_escape_repl "$DEVICE_MODEL")
 ESC_Z2K_TYPE=$(sed_escape_repl "$Z2K_TYPE")
 ESC_Z2K_INIT=$(sed_escape_repl "$Z2K_INIT")
+ESC_Z2K_STATUS_PATTERN=$(sed_escape_repl "$Z2K_STATUS_PATTERN")
 ESC_TG_TUNNEL_ENABLED=$(sed_escape_repl "$TG_TUNNEL_ENABLED")
 ESC_SPLIT_ROUTING_ENABLED=$(sed_escape_repl "$SPLIT_ROUTING_ENABLED")
 ESC_WAN_IF=$(sed_escape_repl "$WAN_IF")
@@ -1038,6 +1047,7 @@ sed -i \
   -e "s|^HAPP_DEVICE_MODEL=.*|HAPP_DEVICE_MODEL=\"$ESC_DEVICE_MODEL\"|" \
   -e "s|^Z2K_TYPE=.*|Z2K_TYPE=\"$ESC_Z2K_TYPE\"|" \
   -e "s|^Z2K_INIT=.*|Z2K_INIT=\"$ESC_Z2K_INIT\"|" \
+  -e "s|^Z2K_STATUS_PATTERN=.*|Z2K_STATUS_PATTERN=\"$ESC_Z2K_STATUS_PATTERN\"|" \
   -e "s|^TG_TUNNEL_ENABLED=.*|TG_TUNNEL_ENABLED=\"$ESC_TG_TUNNEL_ENABLED\"|" \
   -e "s|^SPLIT_ROUTING_ENABLED=.*|SPLIT_ROUTING_ENABLED=\"$ESC_SPLIT_ROUTING_ENABLED\"|" \
   -e "s|^WAN_IF=.*|WAN_IF=\"$ESC_WAN_IF\"|" \

@@ -1,6 +1,6 @@
 #!/bin/sh
 # ============================================================================
-# argus-k.sh  (v5.8.21)
+# argus-k.sh  (v5.8.22)
 # BusyBox ash / KeeneticOS + Entware.
 #
 # Argus-K — автоматическое управление Xray на роутерах Keenetic
@@ -67,6 +67,7 @@ TG_TUNNEL_ENABLED="${TG_TUNNEL_ENABLED:-no}"
 # --- ОБХОДЧИК DPI ---
 Z2K_TYPE="${Z2K_TYPE:-none}"
 Z2K_INIT="${Z2K_INIT:-}"
+Z2K_STATUS_PATTERN="${Z2K_STATUS_PATTERN:-}"
 
 
 # ======================== НАСТРОЙКИ ПОЛЬЗОВАТЕЛЯ ============================
@@ -1947,7 +1948,7 @@ send_tg "🟢 Argus-K запущен (конфиг: $(basename "$CURRENT_CONFIG"
 start_background_monitor
 start_tg_poller
 
-log "=== Argus-K запущен (v5.8.21) ==="
+log "=== Argus-K запущен (v5.8.22) ==="
 sleep 10
 
 STATE="UNKNOWN"
