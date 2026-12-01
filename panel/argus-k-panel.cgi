@@ -272,26 +272,30 @@ do_chat_del() {
     ok_json ',"restarted":true'
 }
 
-# Измеряет TCP-латентность до сервера каждого конфига (фоновый процесс).
+# Измеряет TCP-латентность до сервера каждого конфига.
 run_ping() {
-    local out="$PING_OUT" tmp="/tmp/argus-k-panel/pings.tmp" name host port t ms
+    local out="$PING_OUT" name host port t ms key v first
     mkdir -p /tmp/argus-k-panel
-    : > "$tmp"
+    printf '{"ts":%s,"pings":{' "$(date +%s)" > "$out"
+    first=1
     for f in "$CONFIG_DIR"/*.json; do
         [ -f "$f" ] || continue
         name=$(basename "$f"); name="${name#sub_}"; name="${name%.json}"
-        host=$(jq -r '[.outbounds[]? | select(.protocol=="vless" or .protocol=="vmess") | .settings.vnext[]?.address] | first // empty' "$f" 2>/dev/null)
-        port=$(jq -r '[.outbounds[]? | select(.protocol=="vless" or .protocol=="vmess") | .settings.vnext[]?.port] | first // empty' "$f" 2>/dev/null)
-        [ -z "$host" ] && host=$(jq -r '[.outbounds[]? | select(.protocol=="trojan" or .protocol=="shadowsocks") | .settings.servers[]?.address] | first // empty' "$f" 2>/dev/null)
-        [ -z "$port" ] && port=$(jq -r '[.outbounds[]? | select(.protocol=="trojan" or .protocol=="shadowsocks") | .settings.servers[]?.port] | first // empty' "$f" 2>/dev/null)
+        host=$(jq -r '([.outbounds[]?.settings.vnext[]?.address, .outbounds[]?.settings.servers[]?.address] | map(select(length>0)) | .[0]) // ""' "$f" 2>/dev/null)
+        port=$(jq -r '([.outbounds[]?.settings.vnext[]?.port, .outbounds[]?.settings.servers[]?.port] | map(select(. != null)) | .[0]) // ""' "$f" 2>/dev/null)
         ms="x"
         if [ -n "$host" ] && [ -n "$port" ]; then
             t=$(curl -o /dev/null -s -w "%{time_connect}" --connect-timeout 1 "http://$host:$port/" 2>/dev/null)
             ms=$(awk -v t="$t" 'BEGIN{if(t+0 > 0.0005) printf "%.0f", t*1000; else print "x"}')
         fi
-        printf '%s\t%s\n' "$name" "$ms" >> "$tmp"
+        key=$(printf '%s' "$name" | jq -R . 2>/dev/null)
+        [ -z "$key" ] && key=$(printf '"%s"' "$name")
+        if [ "$ms" = "x" ]; then v="null"; else v="$ms"; fi
+        [ $first -eq 0 ] && printf ',' >> "$out"
+        printf '%s:%s' "$key" "$v" >> "$out"
+        first=0
     done
-    jq -R -s 'map(select(length>0) | split("\t") | {key:.[0], value:(if .[1]=="x" then null else (.[1]|tonumber) end)}) | from_entries | {ts:(now|floor), pings:.}' "$tmp" > "$out" 2>/dev/null || printf '{"ts":0,"pings":{}}\n' > "$out"
+    printf '}}\n' >> "$out"
 }
 
 do_ping() {
