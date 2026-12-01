@@ -405,7 +405,7 @@ pre.log{background:#0a0a0a;border:1px solid #1f1f1f;border-radius:8px;padding:14
 <div class="card"><div class="hd">Трафик через VPN</div>
 <div class="bd"><div class="big-num" id="tr-up">0 B</div><div class="lbl" style="font-size:12px;color:#8c8c8c">отправлено (uplink)</div>
 <div class="big-num" style="margin-top:14px" id="tr-down">0 B</div><div class="lbl" style="font-size:12px;color:#8c8c8c">получено (downlink)</div><div class="lbl" id="tr-uptime" style="font-size:12px;color:#8c8c8c;margin-top:12px"></div></div></div>
-<div class="card"><div class="hd">Скорость</div>
+<div class="card"><div class="hd">Скорость через VPN</div>
 <div class="bd">
 <div style="display:flex;gap:24px;margin-bottom:10px">
 <div><div class="lbl" style="font-size:12px;color:#8c8c8c">Приём</div><div class="big-num" style="font-size:20px" id="sp-down">0 B/s</div></div>
