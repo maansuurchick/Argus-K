@@ -133,16 +133,26 @@ do_logout() {
 
 do_status() {
     authed || { error_json "не авторизован"; return; }
-    local xray="stopped" proxy="off" cfg="" logt=""
+    local xray="stopped" proxy="off" cfg="" logt="" up="" xpid btime st hz
     [ -f "$ARGUS_STATE/xray_main.pid" ] && kill -0 "$(cat "$ARGUS_STATE/xray_main.pid" 2>/dev/null)" 2>/dev/null && xray="running"
     proxy=$(cat "$ARGUS_STATE/proxy_state.txt" 2>/dev/null || echo off)
     cfg=$(cat "$ARGUS_STATE/current_config.txt" 2>/dev/null)
     cfg="${cfg##*/}"
+    # аптайм Xray: starttime (ticks) из /proc/<pid>/stat + btime из /proc/stat
+    if [ "$xray" = "running" ]; then
+        xpid=$(cat "$ARGUS_STATE/xray_main.pid" 2>/dev/null)
+        btime=$(awk '/^btime/{print $2; exit}' /proc/stat 2>/dev/null)
+        st=$(awk '{print $22}' "/proc/$xpid/stat" 2>/dev/null)
+        hz=$(getconf CLK_TCK 2>/dev/null); [ -z "$hz" ] && hz=100
+        if [ -n "$btime" ] && [ -n "$st" ] && [ "$hz" -gt 0 ] 2>/dev/null; then
+            up=$(( $(date +%s) - btime - st / hz ))
+        fi
+    fi
     logt=$(tail -n 6 /tmp/argus-k.log 2>/dev/null)
     emit_headers json
-    jq -n --arg x "$xray" --arg p "$proxy" --arg c "$cfg" --arg l "$logt" \
+    jq -n --arg x "$xray" --arg p "$proxy" --arg c "$cfg" --arg l "$logt" --arg u "${up:-0}" \
         --arg a "$([ -n "$PANEL_PASSWORD" ] && printf 1 || printf 0)" \
-        '{ok:true, xray:$x, proxy:$p, config:$c, log:$l, auth:($a=="1")}'
+        '{ok:true, xray:$x, proxy:$p, config:$c, log:$l, up:($u|tonumber), auth:($a=="1")}'
 }
 
 do_configs() {
@@ -313,7 +323,7 @@ main_page() {
 h1.page-title{font-size:20px;font-weight:600;margin:0 0 20px;color:#fff}
 .grid{display:grid;gap:16px}
 .grid-4{grid-template-columns:repeat(4,1fr)}.grid-3{grid-template-columns:repeat(3,1fr)}.grid-2{grid-template-columns:repeat(2,1fr)}
-@media(max-width:900px){.grid-4,.grid-3{grid-template-columns:repeat(2,1fr)}.sider{width:64px;flex-basis:64px}.sider .nav a{justify-content:center;padding:0}.sider .nav a span.txt{display:none}.sider .nav a .ic{margin-right:0}}
+@media(max-width:900px){.grid-4,.grid-3{grid-template-columns:repeat(2,1fr)}.sider{width:134px;flex-basis:134px}.sider .nav a{justify-content:flex-start;padding:0 14px}.sider .nav a .ic{margin-right:10px}.sider .logo{padding:0 14px}}
 .card{background:#141414;border:1px solid #1f1f1f;border-radius:8px}
 .card .hd{padding:12px 16px;font-size:14px;font-weight:600;color:#fff;border-bottom:1px solid #1f1f1f}
 .card .bd{padding:16px}
@@ -389,7 +399,7 @@ pre.log{background:#0a0a0a;border:1px solid #1f1f1f;border-radius:8px;padding:14
 <div class="grid grid-2" style="margin-top:16px">
 <div class="card"><div class="hd">Трафик через VPN</div>
 <div class="bd"><div class="big-num" id="tr-up">0 B</div><div class="lbl" style="font-size:12px;color:#8c8c8c">отправлено (uplink)</div>
-<div class="big-num" style="margin-top:14px" id="tr-down">0 B</div><div class="lbl" style="font-size:12px;color:#8c8c8c">получено (downlink)</div></div></div>
+<div class="big-num" style="margin-top:14px" id="tr-down">0 B</div><div class="lbl" style="font-size:12px;color:#8c8c8c">получено (downlink)</div><div class="lbl" id="tr-uptime" style="font-size:12px;color:#8c8c8c;margin-top:12px"></div></div></div>
 <div class="card"><div class="hd">Скорость</div>
 <div class="bd">
 <div style="display:flex;gap:24px;margin-bottom:10px">
@@ -503,7 +513,7 @@ async function save(){const r=await fetch(location.pathname+'?action=save',{meth
 async function refreshStatus(){let j;try{j=await(await fetch(location.pathname+'?action=status')).json()}catch(e){return}
  const xr=j.xray==='running';document.getElementById('st-xray').className='dot '+(xr?'ok':'err');document.getElementById('st-xray-t').textContent=xr?'Запущен':'Остановлен';
  document.getElementById('st-proxy').className='dot '+(j.proxy==='on'?'ok':'off');document.getElementById('st-proxy-t').textContent=j.proxy==='on'?'Вкл':'Выкл';
- document.getElementById('st-config').textContent=j.config||'—';document.getElementById('st-mode').textContent=(j.proxy==='on'?'VPN включён':'Прямой доступ');document.getElementById('btn-logout').style.display=j.auth?'':'none'}
+ document.getElementById('st-config').textContent=j.config||'—';document.getElementById('st-mode').textContent=(j.proxy==='on'?'VPN включён':'Прямой доступ');document.getElementById('btn-logout').style.display=j.auth?'':'none';const u=+j.up||0;document.getElementById('tr-uptime').textContent=u>0?('Аптайм: '+(Math.floor(u/86400)?Math.floor(u/86400)+'д ':'')+Math.floor(u%86400/3600)+'ч '+Math.floor(u%3600/60)+'м'):''}
 
 async function setMode(m){const r=await fetch(location.pathname+'?action=mode',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:m})});let j;try{j=await r.json()}catch(e){toast('Ошибка сети',false);return}if(j.ok){toast('Команда отправлена',true);setTimeout(refreshStatus,1500)}else{toast('Ошибка: '+j.error,false)}}
 
