@@ -2,6 +2,11 @@
 
 Все значимые изменения в проекте Argus-K.
 
+## [5.8.43] — 2026-12-01
+
+### Добавлено
+- Редирект с корня порта (`http://IP:8086/`) на панель: lighttpd — `url.redirect`, busybox httpd/uhttpd — `index.html` с meta-refresh. Больше не нужно дописывать `/cgi-bin/argus-k-panel.cgi`.
+
 ## [5.8.42] — 2026-12-01
 
 ### Изменено

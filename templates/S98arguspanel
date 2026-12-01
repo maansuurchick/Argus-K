@@ -38,6 +38,10 @@ case "$1" in
             echo "  chmod +x $DOCROOT/cgi-bin/argus-k-panel.cgi"
             exit 1
         fi
+        # редирект с корня (/) на панель — для busybox httpd/uhttpd (lighttpd — url.redirect)
+        cat > "$DOCROOT/index.html" <<'EOF'
+<!DOCTYPE html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=/cgi-bin/argus-k-panel.cgi"><script>location.replace('/cgi-bin/argus-k-panel.cgi')</script>
+EOF
         SERVER=""
         if command -v lighttpd >/dev/null 2>&1; then
             SERVER="lighttpd"
@@ -47,6 +51,7 @@ server.bind = "$BIND"
 server.document-root = "$DOCROOT"
 server.modules = ( "mod_cgi", "mod_staticfile" )
 cgi.assign = ( ".cgi" => "" )
+url.redirect = ( "^/$" => "/cgi-bin/argus-k-panel.cgi" )
 EOF
             lighttpd -f "$LTCONF"
         elif command -v uhttpd >/dev/null 2>&1; then
