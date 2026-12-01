@@ -137,20 +137,25 @@ do_status() {
     [ -f "$ARGUS_STATE/xray_main.pid" ] && kill -0 "$(cat "$ARGUS_STATE/xray_main.pid" 2>/dev/null)" 2>/dev/null && xray="running"
     proxy=$(cat "$ARGUS_STATE/proxy_state.txt" 2>/dev/null || echo off)
     cfg=$(cat "$ARGUS_STATE/current_config.txt" 2>/dev/null)
+    cfg="${cfg##*/}"
     logt=$(tail -n 6 /tmp/argus-k.log 2>/dev/null)
     emit_headers json
     jq -n --arg x "$xray" --arg p "$proxy" --arg c "$cfg" --arg l "$logt" \
-        '{ok:true, xray:$x, proxy:$p, config:( $c | sub("^.*/";"") ), log:$l}'
+        '{ok:true, xray:$x, proxy:$p, config:$c, log:$l}'
 }
 
 do_configs() {
     authed || { error_json "не авторизован"; return; }
     local cur
     cur=$(cat "$ARGUS_STATE/current_config.txt" 2>/dev/null)
+    cur="${cur##*/}"
     emit_headers json
-    ( cd "$CONFIG_DIR" 2>/dev/null && for f in *.json; do [ -f "$f" ] && printf '%s\n' "$f"; done ) \
-        | jq -R . | jq -s --arg cur "$cur" \
-            '{ok:true, current:( $cur | sub("^.*/";"") ), configs: map(sub("^sub_";"") | sub("\\.json$";""))}'
+    ( cd "$CONFIG_DIR" 2>/dev/null && for f in *.json; do
+        [ -f "$f" ] || continue
+        n="${f#sub_}"; n="${n%.json}"
+        printf '%s\n' "$n"
+    done ) \
+        | jq -R . | jq -s --arg cur "$cur" '{ok:true, current:$cur, configs:.}'
 }
 
 do_switch() {
