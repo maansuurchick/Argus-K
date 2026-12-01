@@ -196,6 +196,12 @@ do_update() {
     ok_json ',"started":true'
 }
 
+do_upgrade() {
+    authed || { error_json "не авторизован"; return; }
+    panel_cmd "upgrade"
+    ok_json ',"started":true'
+}
+
 do_diag() {
     authed || { error_json "не авторизован"; return; }
     local out
@@ -429,7 +435,7 @@ pre.log{background:#0a0a0a;border:1px solid #1f1f1f;border-radius:8px;padding:14
 <section id="page-configs" class="page">
 <h1 class="page-title">Конфиги VPN</h1>
 <div class="card"><div class="hd">Список (текущий подсвечен)</div><div class="bd" style="padding:0" id="cfg-list"><div class="spin">Загрузка…</div></div></div>
-<div style="display:flex;gap:12px;margin-top:16px"><button class="mode-btn" onclick="updateSub()">Обновить подписку</button></div>
+<div style="display:flex;gap:12px;margin-top:16px"><button class="mode-btn" onclick="updateSub()">Обновить подписку</button><button class="mode-btn" onclick="upgradeArgus()">Обновить Argus-K</button></div>
 </section>
 
 <section id="page-diag" class="page">
@@ -555,6 +561,7 @@ refreshStatus();loadConfigs();loadLog();setInterval(refreshStatus,5000);setInter
 
 async function logout(){await fetch(location.pathname+'?action=logout');location.reload()}
 async function updateSub(){const r=await fetch(location.pathname+'?action=update',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});let j;try{j=await r.json()}catch(e){return}toast(j.ok?'Обновление подписки запущено':'Ошибка',!!j.ok)}
+async function upgradeArgus(){const r=await fetch(location.pathname+'?action=upgrade',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});let j;try{j=await r.json()}catch(e){return}toast(j.ok?'Самообновление запущено (см. лог)':'Ошибка',!!j.ok)}
 </script></body></html>
 HTML_BODY
 }
@@ -569,6 +576,7 @@ case "$METHOD" in
             action=switch) do_switch ;;
             action=mode)   do_mode ;;
             action=update) do_update ;;
+            action=upgrade) do_upgrade ;;
             action=logout) do_logout ;;
             *) error_json "неизвестное действие" ;;
         esac ;;
