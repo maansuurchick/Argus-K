@@ -346,6 +346,8 @@ pre.log{background:#0a0a0a;border:1px solid #1f1f1f;border-radius:8px;padding:14
 .legend .d{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:6px}
 .d.up{background:#13c2c2}.d.down{background:#1890ff}
 .spin{color:#8c8c8c;font-size:13px;padding:20px;text-align:center}
+.dg{font-size:13px;line-height:1.7;padding:2px 0;white-space:pre-wrap;word-break:break-word}
+.dg.ok{color:#52c41a}.dg.err{color:#ff4d4f}.dg.warn{color:#faad14}.dg.info{color:#1890ff}.dg.plain{color:rgba(255,255,255,.72)}
 .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#141414;border:1px solid #303030;padding:12px 20px;border-radius:8px;opacity:0;transition:.25s;pointer-events:none;z-index:99}
 .toast.ok{border-color:#52c41a}.toast.err{border-color:#ff4d4f}
 </style></head><body>
@@ -378,10 +380,10 @@ pre.log{background:#0a0a0a;border:1px solid #1f1f1f;border-radius:8px;padding:14
 
 <div class="card" style="margin-top:16px"><div class="hd">Управление режимом</div>
 <div class="bd" style="display:flex;gap:10px">
-<button class="mode-btn" onclick="setMode('on')">ВКЛ прокси</button>
-<button class="mode-btn" onclick="setMode('off')">ВЫКЛ прокси</button>
-<button class="mode-btn" onclick="setMode('auto')">АВТО</button>
-<button class="mode-btn" onclick="setMode('next')">След. конфиг</button>
+<button class="mode-btn" onclick="setMode('on')">▶️ ВКЛ прокси</button>
+<button class="mode-btn" onclick="setMode('off')">⏹️ ВЫКЛ прокси</button>
+<button class="mode-btn" onclick="setMode('auto')">🔄 АВТО</button>
+<button class="mode-btn" onclick="setMode('next')">⏭️ След. конфиг</button>
 </div></div>
 
 <div class="grid grid-2" style="margin-top:16px">
@@ -418,7 +420,7 @@ pre.log{background:#0a0a0a;border:1px solid #1f1f1f;border-radius:8px;padding:14
 <section id="page-diag" class="page">
 <h1 class="page-title">Диагностика</h1>
 <div style="margin-bottom:12px"><button class="mode-btn" style="flex:0 0 auto;padding:10px 20px" onclick="runDiag()">Запустить диагностику</button></div>
-<pre class="log" id="diag-out">Нажмите «Запустить диагностику».</pre>
+<div id="diag-out"><div class="spin">Нажмите «Запустить диагностику».</div></div>
 </section>
 
 <section id="page-log" class="page">
@@ -499,9 +501,9 @@ function collect(){const o={};for(const f of FIELDS){const el=document.getElemen
 async function save(){const r=await fetch(location.pathname+'?action=save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(collect())});let j;try{j=await r.json()}catch(e){toast('Ошибка сети',false);return}if(j.ok){toast('Сохранено, перезапуск…',true)}else{toast('Ошибка: '+(j.error||'?'),false)}}
 
 async function refreshStatus(){let j;try{j=await(await fetch(location.pathname+'?action=status')).json()}catch(e){return}
- const xr=j.xray==='running';document.getElementById('st-xray').className='dot '+(xr?'ok':'err');document.getElementById('st-xray-t').textContent=xr?'запущен':'остановлен';
- document.getElementById('st-proxy').className='dot '+(j.proxy==='on'?'ok':'off');document.getElementById('st-proxy-t').textContent=j.proxy==='on'?'вкл':'выкл';
- document.getElementById('st-config').textContent=j.config||'—';document.getElementById('st-mode').textContent=(j.proxy==='on'?'VPN включён':'прямой доступ');document.getElementById('btn-logout').style.display=j.auth?'':'none'}
+ const xr=j.xray==='running';document.getElementById('st-xray').className='dot '+(xr?'ok':'err');document.getElementById('st-xray-t').textContent=xr?'Запущен':'Остановлен';
+ document.getElementById('st-proxy').className='dot '+(j.proxy==='on'?'ok':'off');document.getElementById('st-proxy-t').textContent=j.proxy==='on'?'Вкл':'Выкл';
+ document.getElementById('st-config').textContent=j.config||'—';document.getElementById('st-mode').textContent=(j.proxy==='on'?'VPN включён':'Прямой доступ');document.getElementById('btn-logout').style.display=j.auth?'':'none'}
 
 async function setMode(m){const r=await fetch(location.pathname+'?action=mode',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:m})});let j;try{j=await r.json()}catch(e){toast('Ошибка сети',false);return}if(j.ok){toast('Команда отправлена',true);setTimeout(refreshStatus,1500)}else{toast('Ошибка: '+j.error,false)}}
 
@@ -512,7 +514,9 @@ async function loadConfigs(){const j=await(await fetch(location.pathname+'?actio
   const b=document.createElement('button');b.textContent='Переключить';b.onclick=()=>{fetch(location.pathname+'?action=switch',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:nm})}).then(r=>r.json()).then(x=>{toast(x.ok?'Переключаем…':'Ошибка: '+x.error,x.ok);setTimeout(loadConfigs,1500)})};
   d.appendChild(nmEl);d.appendChild(b);el.appendChild(d)})}
 
-async function runDiag(){document.getElementById('diag-out').textContent='Выполняется…';const j=await(await fetch(location.pathname+'?action=diag')).json();document.getElementById('diag-out').textContent=j.report||'Нет данных'}
+function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+function renderDiag(el,txt){const L=(txt||'').split('\n');let h='',cur=null,secs=[],summ=[];for(const ln of L){const m=ln.match(/^=== (.+) ===$/);if(m){if(cur)secs.push(cur);cur={t:m[1],it:[]};continue}if(/^=+$/.test(ln.trim())){if(cur){secs.push(cur);cur=null}continue}if(!ln.trim())continue;if(cur)cur.it.push(ln);else if(ln.includes('ВСЁ В ПОРЯДКЕ')||ln.includes('Ошибок:')||ln.includes('Предупреждений:'))summ.push(ln)}if(cur)secs.push(cur);if(summ.length){const c=summ[0].includes('❌')?'err':summ[0].includes('⚠️')?'warn':'ok';h+='<div class="card" style="margin-top:12px"><div class="bd" style="padding:16px"><div class="dg '+c+'" style="font-size:15px;font-weight:600">'+esc(summ.join(' ').replace(/^\s+/,''))+'</div></div></div>'}for(const s of secs){h+='<div class="card" style="margin-top:12px"><div class="hd">'+esc(s.t)+'</div><div class="bd" style="padding:8px 16px">';for(const it of s.it){const c=it.includes('❌')?'err':it.includes('⚠️')?'warn':it.includes('✅')?'ok':it.includes('ℹ️')?'info':'plain';h+='<div class="dg '+c+'">'+esc(it.replace(/^\s+/,''))+'</div>'}h+='</div></div>'}el.innerHTML=h||'<div class="spin">Нет данных</div>'}
+async function runDiag(){const out=document.getElementById('diag-out');out.innerHTML='<div class="spin">Выполняется…</div>';let j;try{j=await(await fetch(location.pathname+'?action=diag')).json()}catch(e){out.innerHTML='<div class="dg err">Ошибка сети</div>';return}renderDiag(out,j.report||'')}
 
 async function loadLog(){const j=await(await fetch(location.pathname+'?action=log')).json();document.getElementById('log-out').textContent=j.log||'(пусто)'}
 
