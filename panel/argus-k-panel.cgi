@@ -233,6 +233,44 @@ do_split_del() {
     ok_json
 }
 
+do_chats() {
+    authed || { error_json "не авторизован"; return; }
+    local chats
+    chats=$(get_val TG_CHAT_IDS | tr -s ' ' '\n' | grep -v '^$' | jq -R . | jq -sc .)
+    [ -z "$chats" ] && chats="[]"
+    emit_headers json
+    printf '{"ok":true,"chats":%s}\n' "$chats"
+}
+
+do_chat_add() {
+    authed || { error_json "не авторизован"; return; }
+    local body c cur
+    body=$(head -c "$CLEN" 2>/dev/null)
+    c=$(printf '%s' "$body" | jq -r '.chat // empty' 2>/dev/null | tr -cd '0-9-')
+    printf '%s' "$c" | grep -qE '^-?[0-9]{5,15}$' || { error_json "недопустимый chat id"; return; }
+    cur=$(get_val TG_CHAT_IDS)
+    if ! echo "$cur" | tr -s ' ' '\n' | grep -qx "$c"; then
+        set_conf_key TG_CHAT_IDS "$(printf '%s %s' "$cur" "$c" | tr -s ' ' | sed 's/^ //;s/ $//')"
+        chmod 600 "$CONF_FILE"
+        panel_cmd "restart"
+    fi
+    ok_json ',"restarted":true'
+}
+
+do_chat_del() {
+    authed || { error_json "не авторизован"; return; }
+    local body c cur new
+    body=$(head -c "$CLEN" 2>/dev/null)
+    c=$(printf '%s' "$body" | jq -r '.chat // empty' 2>/dev/null | tr -cd '0-9-')
+    printf '%s' "$c" | grep -qE '^-?[0-9]{5,15}$' || { error_json "недопустимый chat id"; return; }
+    cur=$(get_val TG_CHAT_IDS)
+    new=$(echo "$cur" | tr -s ' ' '\n' | grep -vx "$c" | tr '\n' ' ' | sed 's/ $//')
+    set_conf_key TG_CHAT_IDS "$new"
+    chmod 600 "$CONF_FILE"
+    panel_cmd "restart"
+    ok_json ',"restarted":true'
+}
+
 do_diag() {
     authed || { error_json "не авторизован"; return; }
     local out
@@ -472,6 +510,17 @@ pre.log{background:#0a0a0a;border:1px solid #1f1f1f;border-radius:8px;padding:14
 <div id="split-list" class="spin">Загрузка…</div>
 </div>
 </div>
+<div class="card" style="margin-top:16px">
+<div class="hd">Доступ к Telegram-боту</div>
+<div class="bd">
+<div class="lbl" style="font-size:12px;color:#8c8c8c;margin-bottom:10px;line-height:1.5">ID чатов, которым разрешено управлять ботом. Узнать свой ID: напишите @userinfobot в Telegram. После изменения — автоперезапуск.</div>
+<div style="display:flex;gap:8px;margin-bottom:12px">
+<input type="text" id="chat-input" placeholder="515275977" style="flex:1;padding:8px 10px;border-radius:6px;border:1px solid #303030;background:#0a0a0a;color:#e6e9ef;font-size:13px;outline:none">
+<button class="mode-btn" style="flex:0 0 auto;padding:8px 16px" onclick="addChat()">Добавить</button>
+</div>
+<div id="chat-list" class="spin">Загрузка…</div>
+</div>
+</div>
 </section>
 
 <section id="page-configs" class="page">
@@ -509,7 +558,6 @@ const FIELDS=[
  {key:'HAPP_VER_OS',label:'Версия ОС (Happ)',type:'text',s:'subscription'},
  {key:'HAPP_LOCALE',label:'Локаль',type:'text',s:'subscription'},
  {key:'TG_TOKEN',label:'Токен бота',type:'password',s:'telegram'},
- {key:'TG_CHAT_IDS',label:'Chat ID (через пробел)',type:'text',s:'telegram'},
  {key:'TG_TUNNEL_ENABLED',label:'Туннель для Telegram',type:'toggle',s:'telegram'},
  {key:'SPLIT_ROUTING_ENABLED',label:'Split routing RU-доменов',type:'toggle',s:'routing'},
  {key:'WAN_IF',label:'WAN-интерфейс',type:'text',s:'network'},
@@ -599,7 +647,7 @@ async function pollTraffic(){let j;try{j=await(await fetch(location.pathname+'?a
   SAMPLES.push({u:spU,d:spD});if(SAMPLES.length>60)SAMPLES.shift();drawChart()}
  lastUp=j.up;lastDown=j.down}
 
-refreshStatus();loadConfigs();loadDomains();loadLog();setInterval(refreshStatus,5000);setInterval(loadLog,8000);setInterval(pollTraffic,2000);pollTraffic();
+refreshStatus();loadConfigs();loadDomains();loadChats();loadLog();setInterval(refreshStatus,5000);setInterval(loadLog,8000);setInterval(pollTraffic,2000);pollTraffic();
 
 async function logout(){await fetch(location.pathname+'?action=logout');location.reload()}
 async function updateSub(){const r=await fetch(location.pathname+'?action=update',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});let j;try{j=await r.json()}catch(e){return}toast(j.ok?'Обновление подписки запущено':'Ошибка',!!j.ok)}
@@ -607,6 +655,9 @@ async function upgradeArgus(){const r=await fetch(location.pathname+'?action=upg
 async function loadDomains(){let j;try{j=await(await fetch(location.pathname+'?action=split')).json()}catch(e){return}const el=document.getElementById('split-list');el.innerHTML='';if(!j.domains||!j.domains.length){el.innerHTML='<div class="lbl" style="font-size:12px;color:#595959">Пока пусто</div>';return}j.domains.forEach(d=>{const row=document.createElement('div');row.className='cfg';const nm=document.createElement('span');nm.className='nm';nm.textContent=d;const b=document.createElement('button');b.textContent='Удалить';b.style.cssText='background:transparent;color:#ff4d4f;border:1px solid #ff4d4f';b.onclick=()=>delDomain(d);row.appendChild(nm);row.appendChild(b);el.appendChild(row)})}
 async function addDomain(){const d=document.getElementById('split-input').value.trim();if(!d){toast('Введите домен',false);return}let j;try{j=await(await fetch(location.pathname+'?action=splitadd',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({domain:d})})).json()}catch(e){return}if(j.ok){document.getElementById('split-input').value='';loadDomains();toast('Домен добавлен',true)}else{toast('Ошибка: '+(j.error||'?'),false)}}
 async function delDomain(d){let j;try{j=await(await fetch(location.pathname+'?action=splitdel',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({domain:d})})).json()}catch(e){return}if(j.ok){loadDomains();toast('Удалён',true)}else{toast('Ошибка',false)}}
+async function loadChats(){let j;try{j=await(await fetch(location.pathname+'?action=chats')).json()}catch(e){return}const el=document.getElementById('chat-list');el.innerHTML='';if(!j.chats||!j.chats.length){el.innerHTML='<div class="lbl" style="font-size:12px;color:#595959">Пока никого</div>';return}j.chats.forEach(c=>{const row=document.createElement('div');row.className='cfg';const nm=document.createElement('span');nm.className='nm';nm.textContent=c;const b=document.createElement('button');b.textContent='Удалить';b.style.cssText='background:transparent;color:#ff4d4f;border:1px solid #ff4d4f';b.onclick=()=>delChat(c);row.appendChild(nm);row.appendChild(b);el.appendChild(row)})}
+async function addChat(){const c=document.getElementById('chat-input').value.trim();if(!c){toast('Введите chat id',false);return}let j;try{j=await(await fetch(location.pathname+'?action=chatadd',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat:c})})).json()}catch(e){return}if(j.ok){document.getElementById('chat-input').value='';loadChats();toast('Добавлен, перезапуск…',true)}else{toast('Ошибка: '+(j.error||'?'),false)}}
+async function delChat(c){let j;try{j=await(await fetch(location.pathname+'?action=chatdel',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat:c})})).json()}catch(e){return}if(j.ok){loadChats();toast('Удалён, перезапуск…',true)}else{toast('Ошибка',false)}}
 </script></body></html>
 HTML_BODY
 }
@@ -624,6 +675,8 @@ case "$METHOD" in
             action=upgrade) do_upgrade ;;
             action=splitadd) do_split_add ;;
             action=splitdel) do_split_del ;;
+            action=chatadd) do_chat_add ;;
+            action=chatdel) do_chat_del ;;
             action=logout) do_logout ;;
             *) error_json "неизвестное действие" ;;
         esac ;;
@@ -635,6 +688,7 @@ case "$METHOD" in
             action=log)    do_log ;;
             action=traffic) do_traffic ;;
             action=split)   do_split ;;
+            action=chats)   do_chats ;;
             action=logout) do_logout ;;
             *)
                 if authed; then main_page; else login_page; fi ;;
