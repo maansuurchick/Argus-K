@@ -24,6 +24,7 @@ DEBUG_SCRIPT="${DEBUG_SCRIPT:-/opt/etc/argus-k-debug.sh}"
 ARGUS_STATE="${ARGUS_STATE:-/tmp/argus-k}"
 XRAY_API_PORT="${XRAY_API_PORT:-10085}"
 CONFIG_DIR="${CONFIG_DIR:-/opt/etc/xray/configs}"
+SPLIT_DOMAINS_FILE="${SPLIT_DOMAINS_FILE:-/opt/etc/argus-k-split-domains.txt}"
 
 read_conf() {
     grep "^${1}=" "$2" 2>/dev/null | head -1 | sed -n 's/^[^=]*="\([^"]*\)".*$/\1/p'
@@ -200,6 +201,36 @@ do_upgrade() {
     authed || { error_json "не авторизован"; return; }
     panel_cmd "upgrade"
     ok_json ',"started":true'
+}
+
+do_split() {
+    authed || { error_json "не авторизован"; return; }
+    local domains
+    domains=$(grep -v '^[[:space:]]*#' "$SPLIT_DOMAINS_FILE" 2>/dev/null | grep -v '^[[:space:]]*$' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//' | jq -R . | jq -sc .)
+    [ -z "$domains" ] && domains="[]"
+    emit_headers json
+    printf '{"ok":true,"domains":%s}\n' "$domains"
+}
+
+do_split_add() {
+    authed || { error_json "не авторизован"; return; }
+    local body d
+    body=$(head -c "$CLEN" 2>/dev/null)
+    d=$(printf '%s' "$body" | jq -r '.domain // empty' 2>/dev/null | tr -cd 'a-zA-Z0-9.*_-')
+    [ -z "$d" ] && { error_json "недопустимый домен"; return; }
+    touch "$SPLIT_DOMAINS_FILE" 2>/dev/null
+    grep -qx "$d" "$SPLIT_DOMAINS_FILE" 2>/dev/null || echo "$d" >> "$SPLIT_DOMAINS_FILE"
+    ok_json
+}
+
+do_split_del() {
+    authed || { error_json "не авторизован"; return; }
+    local body d
+    body=$(head -c "$CLEN" 2>/dev/null)
+    d=$(printf '%s' "$body" | jq -r '.domain // empty' 2>/dev/null | tr -cd 'a-zA-Z0-9.*_-')
+    [ -z "$d" ] && { error_json "недопустимый домен"; return; }
+    grep -vx "$d" "$SPLIT_DOMAINS_FILE" > "$SPLIT_DOMAINS_FILE.tmp" 2>/dev/null && mv "$SPLIT_DOMAINS_FILE.tmp" "$SPLIT_DOMAINS_FILE"
+    ok_json
 }
 
 do_diag() {
@@ -430,6 +461,17 @@ pre.log{background:#0a0a0a;border:1px solid #1f1f1f;border-radius:8px;padding:14
 <div style="display:flex;gap:12px;margin-top:16px">
 <button class="mode-btn on" onclick="save()">Сохранить и перезапустить</button>
 </div>
+<div class="card" style="margin-top:16px">
+<div class="hd">Свои домены для split-routing</div>
+<div class="bd">
+<div class="lbl" style="font-size:12px;color:#8c8c8c;margin-bottom:10px;line-height:1.5">Домены, которые будут ходить напрямую (мимо VPN) — например, сайты банков и госуслуг, где VPN мешает. Вступают в силу после перезапуска Argus-K.</div>
+<div style="display:flex;gap:8px;margin-bottom:12px">
+<input type="text" id="split-input" placeholder="example.com" style="flex:1;padding:8px 10px;border-radius:6px;border:1px solid #303030;background:#0a0a0a;color:#e6e9ef;font-size:13px;outline:none">
+<button class="mode-btn" style="flex:0 0 auto;padding:8px 16px" onclick="addDomain()">Добавить</button>
+</div>
+<div id="split-list" class="spin">Загрузка…</div>
+</div>
+</div>
 </section>
 
 <section id="page-configs" class="page">
@@ -557,11 +599,14 @@ async function pollTraffic(){let j;try{j=await(await fetch(location.pathname+'?a
   SAMPLES.push({u:spU,d:spD});if(SAMPLES.length>60)SAMPLES.shift();drawChart()}
  lastUp=j.up;lastDown=j.down}
 
-refreshStatus();loadConfigs();loadLog();setInterval(refreshStatus,5000);setInterval(loadLog,8000);setInterval(pollTraffic,2000);pollTraffic();
+refreshStatus();loadConfigs();loadDomains();loadLog();setInterval(refreshStatus,5000);setInterval(loadLog,8000);setInterval(pollTraffic,2000);pollTraffic();
 
 async function logout(){await fetch(location.pathname+'?action=logout');location.reload()}
 async function updateSub(){const r=await fetch(location.pathname+'?action=update',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});let j;try{j=await r.json()}catch(e){return}toast(j.ok?'Обновление подписки запущено':'Ошибка',!!j.ok)}
 async function upgradeArgus(){const r=await fetch(location.pathname+'?action=upgrade',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});let j;try{j=await r.json()}catch(e){return}toast(j.ok?'Самообновление запущено (см. лог)':'Ошибка',!!j.ok)}
+async function loadDomains(){let j;try{j=await(await fetch(location.pathname+'?action=split')).json()}catch(e){return}const el=document.getElementById('split-list');el.innerHTML='';if(!j.domains||!j.domains.length){el.innerHTML='<div class="lbl" style="font-size:12px;color:#595959">Пока пусто</div>';return}j.domains.forEach(d=>{const row=document.createElement('div');row.className='cfg';const nm=document.createElement('span');nm.className='nm';nm.textContent=d;const b=document.createElement('button');b.textContent='Удалить';b.style.cssText='background:transparent;color:#ff4d4f;border:1px solid #ff4d4f';b.onclick=()=>delDomain(d);row.appendChild(nm);row.appendChild(b);el.appendChild(row)})}
+async function addDomain(){const d=document.getElementById('split-input').value.trim();if(!d){toast('Введите домен',false);return}let j;try{j=await(await fetch(location.pathname+'?action=splitadd',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({domain:d})})).json()}catch(e){return}if(j.ok){document.getElementById('split-input').value='';loadDomains();toast('Домен добавлен',true)}else{toast('Ошибка: '+(j.error||'?'),false)}}
+async function delDomain(d){let j;try{j=await(await fetch(location.pathname+'?action=splitdel',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({domain:d})})).json()}catch(e){return}if(j.ok){loadDomains();toast('Удалён',true)}else{toast('Ошибка',false)}}
 </script></body></html>
 HTML_BODY
 }
@@ -577,6 +622,8 @@ case "$METHOD" in
             action=mode)   do_mode ;;
             action=update) do_update ;;
             action=upgrade) do_upgrade ;;
+            action=splitadd) do_split_add ;;
+            action=splitdel) do_split_del ;;
             action=logout) do_logout ;;
             *) error_json "неизвестное действие" ;;
         esac ;;
@@ -587,6 +634,7 @@ case "$METHOD" in
             action=diag)   do_diag ;;
             action=log)    do_log ;;
             action=traffic) do_traffic ;;
+            action=split)   do_split ;;
             action=logout) do_logout ;;
             *)
                 if authed; then main_page; else login_page; fi ;;

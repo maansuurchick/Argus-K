@@ -1,6 +1,6 @@
 #!/bin/sh
 # ============================================================================
-# argus-k.sh  (v5.8.46)
+# argus-k.sh  (v5.8.47)
 # BusyBox ash / KeeneticOS + Entware.
 #
 # Argus-K — автоматическое управление Xray на роутерах Keenetic
@@ -131,6 +131,8 @@ WHITELIST_EXIT_CONFIRM_SECONDS="${WHITELIST_EXIT_CONFIRM_SECONDS:-60}"
 TELEGRAM_IPS_TTL="${TELEGRAM_IPS_TTL:-43200}"
 CONFIG_UPDATE_INTERVAL="${CONFIG_UPDATE_INTERVAL:-86400}"
 CONFIG_RETRY_BACKOFF="${CONFIG_RETRY_BACKOFF:-300}"
+# Автопроверка обновлений Argus-K с GitHub (сек). 0 = выключено.
+AUTO_UPGRADE_INTERVAL="${AUTO_UPGRADE_INTERVAL:-86400}"
 MAX_CONFIGS_PER_SCAN="${MAX_CONFIGS_PER_SCAN:-15}"
 
 # ============================================================================
@@ -864,6 +866,21 @@ use_config_by_name() {
         send_tg "❌ Argus-K: не удалось запустить Xray с $(basename "$match")"
     fi
 }
+# Периодическая автопроверка обновлений Argus-K (раз в AUTO_UPGRADE_INTERVAL).
+# do_upgrade идемпотентен (cmp — качает только изменившиеся файлы), поэтому
+# просто вызываем его по таймеру; сам он решает, обновлять или нет.
+UPGRADE_TS_FILE="$STATE_DIR/last_upgrade_check.txt"
+maybe_auto_upgrade() {
+    [ "$AUTO_UPGRADE_INTERVAL" = "0" ] && return 0
+    local now last
+    now=$(date +%s)
+    last=$(cat "$UPGRADE_TS_FILE" 2>/dev/null || echo 0)
+    [ "$(( now - last ))" -lt "$AUTO_UPGRADE_INTERVAL" ] && return 0
+    echo "$now" > "$UPGRADE_TS_FILE"
+    log "Автопроверка обновлений Argus-K..."
+    do_upgrade
+}
+
 background_monitor() {
     # Проверяем не более MAX_CONFIGS_PER_SCAN конфигов за прогон.
     # На слабых роутерах с десятками конфигов это снижает пиковую
@@ -876,6 +893,7 @@ background_monitor() {
     local scan_cursor_file="$STATE_DIR/scan_cursor.txt"
     while true; do
         sleep "$BG_MONITOR_INTERVAL"
+        maybe_auto_upgrade
         local cursor=0
         [ -f "$scan_cursor_file" ] && cursor=$(cat "$scan_cursor_file" 2>/dev/null || echo 0)
         local total=$(get_config_list | wc -l)
@@ -2032,7 +2050,7 @@ send_tg "🟢 Argus-K запущен (конфиг: $(basename "$CURRENT_CONFIG"
 start_background_monitor
 start_tg_poller
 
-log "=== Argus-K запущен (v5.8.46) ==="
+log "=== Argus-K запущен (v5.8.47) ==="
 sleep 10
 
 STATE="UNKNOWN"
