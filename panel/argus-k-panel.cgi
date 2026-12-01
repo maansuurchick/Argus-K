@@ -323,7 +323,8 @@ main_page() {
 h1.page-title{font-size:20px;font-weight:600;margin:0 0 20px;color:#fff}
 .grid{display:grid;gap:16px}
 .grid-4{grid-template-columns:repeat(4,1fr)}.grid-3{grid-template-columns:repeat(3,1fr)}.grid-2{grid-template-columns:repeat(2,1fr)}
-@media(max-width:900px){.grid-4,.grid-3{grid-template-columns:repeat(2,1fr)}.sider{width:72px;flex-basis:72px}.sider .logo{font-size:0;justify-content:center;padding:0}.sider .logo b{font-size:22px;margin-right:0}.sider .nav a{justify-content:center;padding:0;height:48px}.sider .nav a span.txt{display:none}.sider .nav a .ic{margin-right:0;font-size:26px;width:32px}}
+.menu-btn{display:none}.backdrop{display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:99}.backdrop.show{display:block}
+@media(max-width:900px){.grid-4,.grid-3{grid-template-columns:repeat(2,1fr)}.menu-btn{display:flex;align-items:center;justify-content:center;width:40px;height:40px;background:transparent;border:1px solid #303030;border-radius:6px;color:#fff;font-size:20px;cursor:pointer;flex:0 0 auto}.sider{position:fixed;left:-230px;top:0;bottom:0;width:220px;flex:0 0 220px;z-index:100;transition:left .25s;box-shadow:2px 0 14px rgba(0,0,0,.55)}.sider.open{left:0}.sider .logo{font-size:17px;justify-content:flex-start;padding:0 20px}.sider .logo b{font-size:17px;margin-right:4px}.sider .nav a{justify-content:flex-start;padding:0 12px;height:44px}.sider .nav a span.txt{display:inline}.sider .nav a .ic{margin-right:10px;font-size:20px;width:24px}}
 .card{background:#141414;border:1px solid #1f1f1f;border-radius:8px}
 .card .hd{padding:12px 16px;font-size:14px;font-weight:600;color:#fff;border-bottom:1px solid #1f1f1f}
 .card .bd{padding:16px}
@@ -361,8 +362,9 @@ pre.log{background:#0a0a0a;border:1px solid #1f1f1f;border-radius:8px;padding:14
 .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#141414;border:1px solid #303030;padding:12px 20px;border-radius:8px;opacity:0;transition:.25s;pointer-events:none;z-index:99}
 .toast.ok{border-color:#52c41a}.toast.err{border-color:#ff4d4f}
 </style></head><body>
+<div class="backdrop" id="backdrop" onclick="toggleMenu()"></div>
 <div class="layout">
-<aside class="sider">
+<aside class="sider" id="sider">
 <div class="logo"><b>◆</b>Argus-K</div>
 <nav class="nav">
 <a data-page="dash" class="active"><span class="ic">◧</span><span class="txt">Дашборд</span></a>
@@ -374,7 +376,10 @@ pre.log{background:#0a0a0a;border:1px solid #1f1f1f;border-radius:8px;padding:14
 </aside>
 <div class="main">
 <header class="header">
+<div style="display:flex;align-items:center">
+<button class="menu-btn" id="btn-menu" onclick="toggleMenu()">☰</button>
 <div class="crumbs">Home / <b>Панель</b></div>
+</div>
 <button class="btn" id="btn-logout" onclick="logout()">Выйти</button>
 </header>
 <div class="content">
@@ -491,7 +496,8 @@ const form=document.getElementById('f');
 function toast(m,ok){const t=document.getElementById('toast');t.textContent=m;t.className=ok?'ok':'err';t.style.opacity=1;setTimeout(()=>t.style.opacity=0,3500)}
 function fmtB(n){if(n==null)n=0;const u=['B','KB','MB','GB','TB'];let i=0;while(n>=1024&&i<4){n/=1024;i++}return n.toFixed(n<10&&i>0?2:0)+' '+u[i]}
 
-function nav(){document.querySelectorAll('.nav a').forEach(a=>{a.onclick=()=>{document.querySelectorAll('.nav a').forEach(x=>x.classList.remove('active'));a.classList.add('active');document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));document.getElementById('page-'+a.dataset.page).classList.add('active')}})}
+function toggleMenu(){document.getElementById('sider').classList.toggle('open');document.getElementById('backdrop').classList.toggle('show')}
+function nav(){document.querySelectorAll('.nav a').forEach(a=>{a.onclick=()=>{document.querySelectorAll('.nav a').forEach(x=>x.classList.remove('active'));a.classList.add('active');document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));document.getElementById('page-'+a.dataset.page).classList.add('active');document.getElementById('sider').classList.remove('open');document.getElementById('backdrop').classList.remove('show')}})}
 nav();
 
 function mkRow(f){const r=document.createElement('div');r.className='row';const l=document.createElement('label');l.textContent=f.label;r.appendChild(l);
