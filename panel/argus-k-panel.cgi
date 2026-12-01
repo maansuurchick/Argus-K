@@ -323,7 +323,7 @@ main_page() {
 h1.page-title{font-size:20px;font-weight:600;margin:0 0 20px;color:#fff}
 .grid{display:grid;gap:16px}
 .grid-4{grid-template-columns:repeat(4,1fr)}.grid-3{grid-template-columns:repeat(3,1fr)}.grid-2{grid-template-columns:repeat(2,1fr)}
-@media(max-width:900px){.grid-4,.grid-3{grid-template-columns:repeat(2,1fr)}.sider{width:134px;flex-basis:134px}.sider .nav a{justify-content:flex-start;padding:0 14px}.sider .nav a .ic{margin-right:10px}.sider .logo{padding:0 14px}}
+@media(max-width:900px){.grid-4,.grid-3{grid-template-columns:repeat(2,1fr)}.sider{width:72px;flex-basis:72px}.sider .logo{font-size:0;justify-content:center;padding:0}.sider .logo b{font-size:22px;margin-right:0}.sider .nav a{justify-content:center;padding:0;height:48px}.sider .nav a span.txt{display:none}.sider .nav a .ic{margin-right:0;font-size:26px;width:32px}}
 .card{background:#141414;border:1px solid #1f1f1f;border-radius:8px}
 .card .hd{padding:12px 16px;font-size:14px;font-weight:600;color:#fff;border-bottom:1px solid #1f1f1f}
 .card .bd{padding:16px}
