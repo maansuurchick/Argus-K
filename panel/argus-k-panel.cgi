@@ -286,8 +286,8 @@ run_ping() {
         [ -z "$port" ] && port=$(jq -r '[.outbounds[]? | select(.protocol=="trojan" or .protocol=="shadowsocks") | .settings.servers[]?.port] | first // empty' "$f" 2>/dev/null)
         ms="x"
         if [ -n "$host" ] && [ -n "$port" ]; then
-            t=$(curl -o /dev/null -s -w "%{time_connect}" --connect-timeout 1 "telnet://$host:$port" 2>/dev/null)
-            printf '%s' "$t" | grep -qE '^[0-9.]+$' && ms=$(awk -v t="$t" 'BEGIN{printf "%.0f", t*1000}')
+            t=$(curl -o /dev/null -s -w "%{time_connect}" --connect-timeout 1 "http://$host:$port/" 2>/dev/null)
+            ms=$(awk -v t="$t" 'BEGIN{if(t+0 > 0.0005) printf "%.0f", t*1000; else print "x"}')
         fi
         printf '%s\t%s\n' "$name" "$ms" >> "$tmp"
     done
@@ -656,7 +656,7 @@ async function loadConfigs(){const j=await(await fetch(location.pathname+'?actio
   const b=document.createElement('button');b.textContent='Переключить';b.onclick=()=>{fetch(location.pathname+'?action=switch',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:nm})}).then(r=>r.json()).then(x=>{toast(x.ok?'Переключаем…':'Ошибка: '+x.error,x.ok);setTimeout(loadConfigs,1500)})};
   d.appendChild(nmEl);d.appendChild(p);d.appendChild(b);el.appendChild(d)});
  doPing()}
-async function doPing(){try{const j=await(await fetch(location.pathname+'?action=ping',{method:'POST'})).json();for(const k in (j.pings||{})){const el=document.getElementById('ping_'+k);if(!el)continue;const v=j.pings[k];el.textContent=(v==null||v<0)?'—':v+' ms';el.style.color=(v==null||v<0)?'#595959':(v<100?'#52c41a':(v<250?'#faad14':'#ff4d4f'))}}catch(e){}}
+async function doPing(){try{const j=await(await fetch(location.pathname+'?action=ping')).json();for(const k in (j.pings||{})){const el=document.getElementById('ping_'+k);if(!el)continue;const v=j.pings[k];el.textContent=(v==null||v<0)?'—':v+' ms';el.style.color=(v==null||v<0)?'#595959':(v<100?'#52c41a':(v<250?'#faad14':'#ff4d4f'))}}catch(e){}}
 
 function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
 function renderDiag(el,txt){const L=(txt||'').split('\n');let h='',cur=null,secs=[],summ=[];for(const ln of L){const m=ln.match(/^=== (.+) ===$/);if(m){if(cur)secs.push(cur);cur={t:m[1],it:[]};continue}if(/^=+$/.test(ln.trim())){if(cur){secs.push(cur);cur=null}continue}if(!ln.trim())continue;if(cur)cur.it.push(ln);else if(ln.includes('ВСЁ В ПОРЯДКЕ')||ln.includes('Ошибок:')||ln.includes('Предупреждений:'))summ.push(ln)}if(cur)secs.push(cur);if(summ.length){const c=summ[0].includes('❌')?'err':summ[0].includes('⚠️')?'warn':'ok';h+='<div class="card" style="margin-top:12px"><div class="bd" style="padding:16px"><div class="dg '+c+'" style="font-size:15px;font-weight:600">'+esc(summ.join(' ').replace(/^\s+/,''))+'</div></div></div>'}for(const s of secs){h+='<div class="card" style="margin-top:12px"><div class="hd">'+esc(s.t)+'</div><div class="bd" style="padding:8px 16px">';for(const it of s.it){const c=it.includes('❌')?'err':it.includes('⚠️')?'warn':it.includes('✅')?'ok':it.includes('ℹ️')?'info':'plain';h+='<div class="dg '+c+'">'+esc(it.replace(/^\s+/,''))+'</div>'}h+='</div></div>'}el.innerHTML=h||'<div class="spin">Нет данных</div>'}
@@ -712,7 +712,6 @@ case "$METHOD" in
             action=splitdel) do_split_del ;;
             action=chatadd) do_chat_add ;;
             action=chatdel) do_chat_del ;;
-            action=ping)    do_ping ;;
             action=logout) do_logout ;;
             *) error_json "неизвестное действие" ;;
         esac ;;
@@ -726,6 +725,7 @@ case "$METHOD" in
             action=split)   do_split ;;
             action=chats)   do_chats ;;
             action=pings)   do_pings ;;
+            action=ping)    do_ping ;;
             action=logout) do_logout ;;
             *)
                 if authed; then main_page; else login_page; fi ;;
