@@ -1,6 +1,6 @@
 #!/bin/sh
 # ============================================================================
-# argus-k.sh  (v5.8.35)
+# argus-k.sh  (v5.8.36)
 # BusyBox ash / KeeneticOS + Entware.
 #
 # Argus-K — автоматическое управление Xray на роутерах Keenetic
@@ -444,11 +444,10 @@ ensure_stats_api() {
         (.stats //= {})
         | (.policy //= {})
         | (.policy.system //= {})
-        | (.policy.system.stats //= {})
-        | (.policy.system.stats.inboundUplink = true)
-        | (.policy.system.stats.inboundDownlink = true)
-        | (.policy.system.stats.outboundUplink = true)
-        | (.policy.system.stats.outboundDownlink = true)
+        | (.policy.system.statsInboundUplink = true)
+        | (.policy.system.statsInboundDownlink = true)
+        | (.policy.system.statsOutboundUplink = true)
+        | (.policy.system.statsOutboundDownlink = true)
         | (.api //= {"tag":"api","services":["StatsService"]})
         | (if ([.inbounds[]? | select(.tag == "api")] | length) == 0
            then .inbounds += [{"tag":"api","listen":"127.0.0.1","port":$apiport,"protocol":"dokodemo-door","settings":{"address":"127.0.0.1"}}]
@@ -2032,7 +2031,7 @@ send_tg "🟢 Argus-K запущен (конфиг: $(basename "$CURRENT_CONFIG"
 start_background_monitor
 start_tg_poller
 
-log "=== Argus-K запущен (v5.8.35) ==="
+log "=== Argus-K запущен (v5.8.36) ==="
 sleep 10
 
 STATE="UNKNOWN"
