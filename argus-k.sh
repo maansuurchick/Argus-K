@@ -1,6 +1,6 @@
 #!/bin/sh
 # ============================================================================
-# argus-k.sh  (v5.8.53)
+# argus-k.sh  (v5.8.54)
 # BusyBox ash / KeeneticOS + Entware.
 #
 # Argus-K — автоматическое управление Xray на роутерах Keenetic
@@ -119,6 +119,7 @@ HEALTH_CHECK_INTERVAL="${HEALTH_CHECK_INTERVAL:-4}"
 HEALTH_FAIL_THRESHOLD="${HEALTH_FAIL_THRESHOLD:-2}"
 CONNECT_TIMEOUT="${CONNECT_TIMEOUT:-6}"
 TEST_MAX_TIME="${TEST_MAX_TIME:-15}"
+TEST_PORT_WAIT="${TEST_PORT_WAIT:-15}"
 MIN_STABLE_SECONDS="${MIN_STABLE_SECONDS:-60}"
 TG_POLL_TIMEOUT=5
 BG_MONITOR_INTERVAL="${BG_MONITOR_INTERVAL:-900}"
@@ -698,12 +699,24 @@ test_config_liveness() {
     > "$TEST_ERROR_LOG"
     $XRAY_BIN run -c "$TEST_CONFIG_FILE" 2>"$TEST_ERROR_LOG" >/dev/null &
     local test_pid=$!
-    sleep 2
-    kill -0 "$test_pid" 2>/dev/null || { log "test: $(basename "$src") -> xray не запустился"; return 1; }
-    curl -x socks5h://127.0.0.1:$TEST_SOCKS_PORT -s -o /dev/null \
-         --connect-timeout "$CONNECT_TIMEOUT" --max-time "$TEST_MAX_TIME" \
-         http://cp.cloudflare.com/generate_204
-    local ok=$?
+    # Xray на слабых роутерах/с большой geoip стартует дольше 2 с — до этого
+    # SOCKS-порт не слушает и curl отдаёт rc=7 (connection refused). Ждём порт:
+    # rc=7 = порт ещё не поднят (пробуем снова), иной rc = прокси отвечает.
+    local i=0 ok=1
+    while [ $i -lt "$TEST_PORT_WAIT" ]; do
+        kill -0 "$test_pid" 2>/dev/null || break
+        curl -x socks5h://127.0.0.1:$TEST_SOCKS_PORT -s -o /dev/null \
+             --connect-timeout "$CONNECT_TIMEOUT" --max-time "$TEST_MAX_TIME" \
+             http://cp.cloudflare.com/generate_204 2>/dev/null
+        ok=$?
+        [ "$ok" -ne 7 ] && break
+        i=$((i+1)); sleep 1
+    done
+    if ! kill -0 "$test_pid" 2>/dev/null; then
+        log "test: $(basename "$src") -> xray не запустился"
+        wait "$test_pid" 2>/dev/null
+        return 1
+    fi
     kill "$test_pid" 2>/dev/null; sleep 1
     kill -0 "$test_pid" 2>/dev/null && sleep 1
     kill -0 "$test_pid" 2>/dev/null && kill -9 "$test_pid" 2>/dev/null
@@ -2050,7 +2063,7 @@ send_tg "🟢 Argus-K запущен (конфиг: $(basename "$CURRENT_CONFIG"
 start_background_monitor
 start_tg_poller
 
-log "=== Argus-K запущен (v5.8.53) ==="
+log "=== Argus-K запущен (v5.8.54) ==="
 sleep 10
 
 STATE="UNKNOWN"
