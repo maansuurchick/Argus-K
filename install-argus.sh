@@ -1064,24 +1064,23 @@ case "$WANT_PANEL" in
             read PANEL_PORT
             [ -z "$PANEL_PORT" ] && PANEL_PORT=8081
             echo "$PANEL_PORT" | grep -qE '^[0-9]+$' || PANEL_PORT=8081
-            printf "Пароль панели: "
+            printf "Пароль панели (Enter = без пароля): "
             read PANEL_PASSWORD
             PANEL_PASSWORD=$(printf '%s' "$PANEL_PASSWORD" | tr -cd 'A-Za-z0-9._-')
             if [ -z "$PANEL_PASSWORD" ]; then
-                echo "Пароль пуст — веб-панель не включена."
+                echo "Без пароля — панель доступна всем в локальной сети."
+            fi
+            ESC_PANEL_PORT=$(sed_escape_repl "$PANEL_PORT")
+            ESC_PANEL_PASSWORD=$(sed_escape_repl "$PANEL_PASSWORD")
+            sed -i \
+              -e "s|^PANEL_PORT=.*|PANEL_PORT=\"$ESC_PANEL_PORT\"|" \
+              -e "s|^PANEL_PASSWORD=.*|PANEL_PASSWORD=\"$ESC_PANEL_PASSWORD\"|" \
+              /opt/etc/argus-k-panel.conf 2>/dev/null || true
+            chmod 600 /opt/etc/argus-k-panel.conf
+            if [ -x /opt/etc/init.d/S98arguspanel ]; then
+                /opt/etc/init.d/S98arguspanel restart
             else
-                ESC_PANEL_PORT=$(sed_escape_repl "$PANEL_PORT")
-                ESC_PANEL_PASSWORD=$(sed_escape_repl "$PANEL_PASSWORD")
-                sed -i \
-                  -e "s|^PANEL_PORT=.*|PANEL_PORT=\"$ESC_PANEL_PORT\"|" \
-                  -e "s|^PANEL_PASSWORD=.*|PANEL_PASSWORD=\"$ESC_PANEL_PASSWORD\"|" \
-                  /opt/etc/argus-k-panel.conf 2>/dev/null || true
-                chmod 600 /opt/etc/argus-k-panel.conf
-                if [ -x /opt/etc/init.d/S98arguspanel ]; then
-                    /opt/etc/init.d/S98arguspanel restart
-                else
-                    echo "init-скрипт S98arguspanel не найден — панель не запущена."
-                fi
+                echo "init-скрипт S98arguspanel не найден — панель не запущена."
             fi
         fi
         ;;

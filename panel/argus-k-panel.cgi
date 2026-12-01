@@ -77,7 +77,7 @@ build_values_json() {
 
 gen_token() { cat /proc/sys/kernel/random/uuid 2>/dev/null | tr -d '-' || od -An -N8 -tx1 /dev/urandom 2>/dev/null | tr -d ' \n'; }
 session_token() { printf '%s' "$COOKIE" | tr ';' '\n' | sed -n 's/^[[:space:]]*ArgusKSession=//p' | head -1; }
-authed() { local t; t=$(session_token); [ -n "$t" ] && [ -f "$SESSION_DIR/$t" ]; }
+authed() { [ -z "$PANEL_PASSWORD" ] && return 0; echo "$PANEL_PASSWORD" | grep -q "ВСТАВЬТЕ_" && return 0; local t; t=$(session_token); [ -n "$t" ] && [ -f "$SESSION_DIR/$t" ]; }
 
 sed_escape_repl() { printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/&/\\&/g' -e 's/|/\\|/g'; }
 is_dirty() { printf '%s' "$1" | grep -qE '["`$;]'; }
@@ -141,7 +141,8 @@ do_status() {
     logt=$(tail -n 6 /tmp/argus-k.log 2>/dev/null)
     emit_headers json
     jq -n --arg x "$xray" --arg p "$proxy" --arg c "$cfg" --arg l "$logt" \
-        '{ok:true, xray:$x, proxy:$p, config:$c, log:$l}'
+        --arg a "$([ -n "$PANEL_PASSWORD" ] && printf 1 || printf 0)" \
+        '{ok:true, xray:$x, proxy:$p, config:$c, log:$l, auth:($a=="1")}'
 }
 
 do_configs() {
@@ -302,7 +303,7 @@ main_page() {
 .nav a{display:flex;align-items:center;height:40px;padding:0 12px;border-radius:6px;color:rgba(255,255,255,.65);cursor:pointer;font-size:13px;text-decoration:none;margin-bottom:2px}
 .nav a:hover{color:#fff;background:#1f1f1f}
 .nav a.active{color:#1890ff;background:rgba(24,144,255,.1)}
-.nav a .ic{width:20px;margin-right:10px;opacity:.8}
+.nav a .ic{font-size:20px;width:24px;margin-right:10px;opacity:.85;text-align:center;flex:0 0 auto}
 .main{flex:1;display:flex;flex-direction:column;min-width:0}
 .header{height:56px;display:flex;align-items:center;justify-content:space-between;padding:0 24px;background:#000;border-bottom:1px solid #1f1f1f}
 .crumbs{font-size:13px;color:#8c8c8c}.crumbs b{color:#fff;font-weight:500}
@@ -312,7 +313,7 @@ main_page() {
 h1.page-title{font-size:20px;font-weight:600;margin:0 0 20px;color:#fff}
 .grid{display:grid;gap:16px}
 .grid-4{grid-template-columns:repeat(4,1fr)}.grid-3{grid-template-columns:repeat(3,1fr)}.grid-2{grid-template-columns:repeat(2,1fr)}
-@media(max-width:900px){.grid-4,.grid-3{grid-template-columns:repeat(2,1fr)}.sider{width:60px;flex-basis:60px}.sider .nav a span.txt{display:none}}
+@media(max-width:900px){.grid-4,.grid-3{grid-template-columns:repeat(2,1fr)}.sider{width:64px;flex-basis:64px}.sider .nav a{justify-content:center;padding:0}.sider .nav a span.txt{display:none}.sider .nav a .ic{margin-right:0}}
 .card{background:#141414;border:1px solid #1f1f1f;border-radius:8px}
 .card .hd{padding:12px 16px;font-size:14px;font-weight:600;color:#fff;border-bottom:1px solid #1f1f1f}
 .card .bd{padding:16px}
@@ -328,12 +329,12 @@ h1.page-title{font-size:20px;font-weight:600;margin:0 0 20px;color:#fff}
 .row label{color:rgba(255,255,255,.7);flex:0 0 44%;font-size:13px}
 .row input[type=text],.row input[type=password],.row input[type=number],.row select{flex:1;padding:8px 10px;border-radius:6px;border:1px solid #303030;background:#0a0a0a;color:#e6e9ef;font-size:13px;outline:none}
 .row input:focus,.row select:focus{border-color:#1890ff}
-.switch{position:relative;width:40px;height:22px;flex:0 0 auto}
+.row .switch{position:relative;width:44px;height:24px;flex:0 0 44px}
 .switch input{opacity:0;width:0;height:0}
 .slider{position:absolute;inset:0;background:#303030;border-radius:22px;cursor:pointer;transition:.2s}
-.slider:before{content:"";position:absolute;height:16px;width:16px;left:3px;top:3px;background:#8c8c8c;border-radius:50%;transition:.2s}
+.slider:before{content:"";position:absolute;height:18px;width:18px;left:3px;top:3px;background:#8c8c8c;border-radius:50%;transition:.2s}
 .switch input:checked+.slider{background:#1890ff}
-.switch input:checked+.slider:before{transform:translateX(18px);background:#fff}
+.switch input:checked+.slider:before{transform:translateX(20px);background:#fff}
 details summary{cursor:pointer;color:#8c8c8c;font-size:13px;padding:6px 0}
 .cfg{display:flex;align-items:center;justify-content:space-between;padding:10px 16px;border-bottom:1px solid #1d1d1d}
 .cfg:last-child{border-bottom:0}
@@ -362,7 +363,7 @@ pre.log{background:#0a0a0a;border:1px solid #1f1f1f;border-radius:8px;padding:14
 <div class="main">
 <header class="header">
 <div class="crumbs">Home / <b>Панель</b></div>
-<button class="btn" onclick="logout()">Выйти</button>
+<button class="btn" id="btn-logout" onclick="logout()">Выйти</button>
 </header>
 <div class="content">
 
@@ -500,7 +501,7 @@ async function save(){const r=await fetch(location.pathname+'?action=save',{meth
 async function refreshStatus(){let j;try{j=await(await fetch(location.pathname+'?action=status')).json()}catch(e){return}
  const xr=j.xray==='running';document.getElementById('st-xray').className='dot '+(xr?'ok':'err');document.getElementById('st-xray-t').textContent=xr?'запущен':'остановлен';
  document.getElementById('st-proxy').className='dot '+(j.proxy==='on'?'ok':'off');document.getElementById('st-proxy-t').textContent=j.proxy==='on'?'вкл':'выкл';
- document.getElementById('st-config').textContent=j.config||'—';document.getElementById('st-mode').textContent=(j.proxy==='on'?'VPN включён':'прямой доступ')}
+ document.getElementById('st-config').textContent=j.config||'—';document.getElementById('st-mode').textContent=(j.proxy==='on'?'VPN включён':'прямой доступ');document.getElementById('btn-logout').style.display=j.auth?'':'none'}
 
 async function setMode(m){const r=await fetch(location.pathname+'?action=mode',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:m})});let j;try{j=await r.json()}catch(e){toast('Ошибка сети',false);return}if(j.ok){toast('Команда отправлена',true);setTimeout(refreshStatus,1500)}else{toast('Ошибка: '+j.error,false)}}
 
