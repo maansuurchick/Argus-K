@@ -49,7 +49,8 @@ EOF
 server.port = $PORT
 server.bind = "$BIND"
 server.document-root = "$DOCROOT"
-server.modules = ( "mod_cgi", "mod_staticfile" )
+server.modules = ( "mod_redirect", "mod_indexfile", "mod_cgi", "mod_staticfile" )
+index-file.names = ( "index.html" )
 cgi.assign = ( ".cgi" => "" )
 url.redirect = ( "^/$" => "/cgi-bin/argus-k-panel.cgi" )
 EOF
