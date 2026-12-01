@@ -507,18 +507,9 @@ pre.log{background:#0a0a0a;border:1px solid #1f1f1f;border-radius:8px;padding:14
 <input type="text" id="split-input" placeholder="example.com" style="flex:1;padding:8px 10px;border-radius:6px;border:1px solid #303030;background:#0a0a0a;color:#e6e9ef;font-size:13px;outline:none">
 <button class="mode-btn" style="flex:0 0 auto;padding:8px 16px" onclick="addDomain()">Добавить</button>
 </div>
+<input type="text" id="split-search" placeholder="Поиск по доменам…" style="width:100%;padding:8px 10px;border-radius:6px;border:1px solid #303030;background:#0a0a0a;color:#e6e9ef;font-size:13px;outline:none;margin-bottom:10px" oninput="renderDomains()">
 <div id="split-list" class="spin">Загрузка…</div>
-</div>
-</div>
-<div class="card" style="margin-top:16px">
-<div class="hd">Доступ к Telegram-боту</div>
-<div class="bd">
-<div class="lbl" style="font-size:12px;color:#8c8c8c;margin-bottom:10px;line-height:1.5">ID чатов, которым разрешено управлять ботом. Узнать свой ID: напишите @userinfobot в Telegram. После изменения — автоперезапуск.</div>
-<div style="display:flex;gap:8px;margin-bottom:12px">
-<input type="text" id="chat-input" placeholder="515275977" style="flex:1;padding:8px 10px;border-radius:6px;border:1px solid #303030;background:#0a0a0a;color:#e6e9ef;font-size:13px;outline:none">
-<button class="mode-btn" style="flex:0 0 auto;padding:8px 16px" onclick="addChat()">Добавить</button>
-</div>
-<div id="chat-list" class="spin">Загрузка…</div>
+<div id="split-more" style="text-align:center;margin-top:8px;display:none"></div>
 </div>
 </div>
 </section>
@@ -602,7 +593,8 @@ function mkRow(f){const r=document.createElement('div');r.className='row';const 
  else{const i=document.createElement('input');i.id='f_'+f.key;i.type=f.type==='password'?'password':(f.type==='num'?'number':'text');r.appendChild(i)}
  return r}
 function secCard(title){const c=document.createElement('div');c.className='card';c.style.marginTop='16px';const h=document.createElement('div');h.className='hd';h.textContent=title;c.appendChild(h);const b=document.createElement('div');b.className='bd';c.appendChild(b);return [c,b]}
-['subscription','telegram','routing','network','dpi'].forEach(k=>{const [c,b]=secCard(SEC[k]);FIELDS.filter(f=>f.s===k).forEach(f=>b.appendChild(mkRow(f)));form.appendChild(c)});
+function chatCard(){const c=document.createElement('div');c.className='card';c.style.marginTop='16px';const h=document.createElement('div');h.className='hd';h.textContent='Доступ к Telegram-боту';c.appendChild(h);const b=document.createElement('div');b.className='bd';b.innerHTML='<div class="lbl" style="font-size:12px;color:#8c8c8c;margin-bottom:10px;line-height:1.5">ID чатов, которым разрешено управлять ботом. Узнать свой ID: напишите @userinfobot в Telegram. После изменения — автоперезапуск.</div><div style="display:flex;gap:8px;margin-bottom:12px"><input type="text" id="chat-input" placeholder="515275977" style="flex:1;padding:8px 10px;border-radius:6px;border:1px solid #303030;background:#0a0a0a;color:#e6e9ef;font-size:13px;outline:none"><button class="mode-btn" style="flex:0 0 auto;padding:8px 16px" onclick="addChat()">Добавить</button></div><div id="chat-list" class="spin">Загрузка…</div>';c.appendChild(b);return c}
+['subscription','telegram','routing','network','dpi'].forEach(k=>{const [c,b]=secCard(SEC[k]);FIELDS.filter(f=>f.s===k).forEach(f=>b.appendChild(mkRow(f)));form.appendChild(c);if(k==='telegram')form.appendChild(chatCard())});
 const det=document.createElement('details');det.style.marginTop='16px';det.innerHTML='<summary>Тюнинг (расширенные параметры)</summary>';
 const [tc,tb]=secCard(SEC.tuning);TUNING.forEach(f=>{tb.appendChild(mkRow(Object.assign({},f,{type:'num',s:'tuning'})))});det.appendChild(tc);form.appendChild(det);
 
@@ -652,7 +644,10 @@ refreshStatus();loadConfigs();loadDomains();loadChats();loadLog();setInterval(re
 async function logout(){await fetch(location.pathname+'?action=logout');location.reload()}
 async function updateSub(){const r=await fetch(location.pathname+'?action=update',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});let j;try{j=await r.json()}catch(e){return}toast(j.ok?'Обновление подписки запущено':'Ошибка',!!j.ok)}
 async function upgradeArgus(){const r=await fetch(location.pathname+'?action=upgrade',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});let j;try{j=await r.json()}catch(e){return}toast(j.ok?'Самообновление запущено (см. лог)':'Ошибка',!!j.ok)}
-async function loadDomains(){let j;try{j=await(await fetch(location.pathname+'?action=split')).json()}catch(e){return}const el=document.getElementById('split-list');el.innerHTML='';if(!j.domains||!j.domains.length){el.innerHTML='<div class="lbl" style="font-size:12px;color:#595959">Пока пусто</div>';return}j.domains.forEach(d=>{const row=document.createElement('div');row.className='cfg';const nm=document.createElement('span');nm.className='nm';nm.textContent=d;const b=document.createElement('button');b.textContent='Удалить';b.style.cssText='background:transparent;color:#ff4d4f;border:1px solid #ff4d4f';b.onclick=()=>delDomain(d);row.appendChild(nm);row.appendChild(b);el.appendChild(row)})}
+let ALL_DOMAINS=[];let DOMAINS_EXPANDED=false;
+function renderDomains(){const q=(document.getElementById('split-search').value||'').toLowerCase();const el=document.getElementById('split-list');const more=document.getElementById('split-more');let list=ALL_DOMAINS.filter(d=>d.toLowerCase().includes(q));if(!list.length){el.innerHTML='<div class="lbl" style="font-size:12px;color:#595959">Ничего не найдено</div>';more.style.display='none';return}const total=list.length;if(!DOMAINS_EXPANDED&&total>5)list=list.slice(0,5);el.innerHTML='';list.forEach(d=>{const row=document.createElement('div');row.className='cfg';const nm=document.createElement('span');nm.className='nm';nm.textContent=d;const b=document.createElement('button');b.textContent='Удалить';b.style.cssText='background:transparent;color:#ff4d4f;border:1px solid #ff4d4f';b.onclick=()=>delDomain(d);row.appendChild(nm);row.appendChild(b);el.appendChild(row)});if(total>5&&!q){more.style.display='block';more.innerHTML='<button class="mode-btn" style="flex:0 0 auto;padding:6px 16px" onclick="toggleDomains()">'+(DOMAINS_EXPANDED?'Свернуть':'Показать все ('+total+')')+'</button>'}else{more.style.display='none'}}
+function toggleDomains(){DOMAINS_EXPANDED=!DOMAINS_EXPANDED;renderDomains()}
+async function loadDomains(){let j;try{j=await(await fetch(location.pathname+'?action=split')).json()}catch(e){return}ALL_DOMAINS=j.domains||[];renderDomains()}
 async function addDomain(){const d=document.getElementById('split-input').value.trim();if(!d){toast('Введите домен',false);return}let j;try{j=await(await fetch(location.pathname+'?action=splitadd',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({domain:d})})).json()}catch(e){return}if(j.ok){document.getElementById('split-input').value='';loadDomains();toast('Домен добавлен',true)}else{toast('Ошибка: '+(j.error||'?'),false)}}
 async function delDomain(d){let j;try{j=await(await fetch(location.pathname+'?action=splitdel',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({domain:d})})).json()}catch(e){return}if(j.ok){loadDomains();toast('Удалён',true)}else{toast('Ошибка',false)}}
 async function loadChats(){let j;try{j=await(await fetch(location.pathname+'?action=chats')).json()}catch(e){return}const el=document.getElementById('chat-list');el.innerHTML='';if(!j.chats||!j.chats.length){el.innerHTML='<div class="lbl" style="font-size:12px;color:#595959">Пока никого</div>';return}j.chats.forEach(c=>{const row=document.createElement('div');row.className='cfg';const nm=document.createElement('span');nm.className='nm';nm.textContent=c;const b=document.createElement('button');b.textContent='Удалить';b.style.cssText='background:transparent;color:#ff4d4f;border:1px solid #ff4d4f';b.onclick=()=>delChat(c);row.appendChild(nm);row.appendChild(b);el.appendChild(row)})}
