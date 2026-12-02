@@ -45,15 +45,29 @@ EOF
         SERVER=""
         if command -v lighttpd >/dev/null 2>&1; then
             SERVER="lighttpd"
-            cat > "$LTCONF" <<EOF
-server.port = $PORT
-server.bind = "$BIND"
-server.document-root = "$DOCROOT"
-server.modules = ( "mod_redirect", "mod_indexfile", "mod_cgi", "mod_staticfile" )
-index-file.names = ( "index.html" )
-cgi.assign = ( ".cgi" => "" )
-url.redirect = ( "^/$" => "/cgi-bin/argus-k-panel.cgi" )
-EOF
+            # На mips набор модулей lighttpd урезан: mod_redirect.so / mod_indexfile.so
+            # может не быть — lighttpd тогда падает «loading plugins finally failed».
+            # Собираем server.modules только из реально установленных .so-модулей.
+            LTMODDIR=""
+            for d in /opt/lib/lighttpd /opt/usr/lib/lighttpd /usr/lib/lighttpd; do
+                [ -e "$d/mod_cgi.so" ] && { LTMODDIR="$d"; break; }
+            done
+            MODS='"mod_cgi"'
+            HAVE_INDEX=0; HAVE_REDIR=0
+            if [ -n "$LTMODDIR" ]; then
+                [ -e "$LTMODDIR/mod_staticfile.so" ] && MODS="$MODS, \"mod_staticfile\""
+                [ -e "$LTMODDIR/mod_indexfile.so" ] && { MODS="$MODS, \"mod_indexfile\""; HAVE_INDEX=1; }
+                [ -e "$LTMODDIR/mod_redirect.so" ] && { MODS="$MODS, \"mod_redirect\""; HAVE_REDIR=1; }
+            fi
+            {
+                echo "server.port = $PORT"
+                echo "server.bind = \"$BIND\""
+                echo "server.document-root = \"$DOCROOT\""
+                echo "server.modules = ( $MODS )"
+                [ "$HAVE_INDEX" -eq 1 ] && echo 'index-file.names = ( "index.html" )'
+                echo 'cgi.assign = ( ".cgi" => "" )'
+                [ "$HAVE_REDIR" -eq 1 ] && echo 'url.redirect = ( "^/$" => "/cgi-bin/argus-k-panel.cgi" )'
+            } > "$LTCONF"
             lighttpd -f "$LTCONF"
         elif command -v uhttpd >/dev/null 2>&1; then
             SERVER="uhttpd"
