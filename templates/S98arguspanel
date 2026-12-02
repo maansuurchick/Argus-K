@@ -43,14 +43,23 @@ case "$1" in
 <!DOCTYPE html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=/cgi-bin/argus-k-panel.cgi"><script>location.replace('/cgi-bin/argus-k-panel.cgi')</script>
 EOF
         SERVER=""
-        # Каталог модулей lighttpd с mod_cgi.so: без него CGI не работает — тогда
-        # lighttpd бесполезен и падаем на busybox httpd. На ряде фидов (напр. Hopper)
-        # нет mod_redirect.so / mod_indexfile.so — их просто не включаем.
+        # lighttpd: предпочитаем Entware (/opt) — у него есть mod_cgi.so. Keenetic'овский
+        # lighttpd (/usr/sbin) CGI не умеет, его не используем. На Hopper mod_redirect/
+        # mod_indexfile в /opt отсутствуют — их просто не включаем.
+        LIGHTTPD_BIN=""
         LTMODDIR=""
-        for d in /opt/lib/lighttpd /opt/usr/lib/lighttpd /usr/lib/lighttpd; do
-            [ -e "$d/mod_cgi.so" ] && { LTMODDIR="$d"; break; }
-        done
-        if command -v lighttpd >/dev/null 2>&1 && [ -n "$LTMODDIR" ]; then
+        if [ -x /opt/sbin/lighttpd ] && [ -e /opt/lib/lighttpd/mod_cgi.so ]; then
+            LIGHTTPD_BIN="/opt/sbin/lighttpd"; LTMODDIR="/opt/lib/lighttpd"
+        else
+            for d in /opt/usr/lib/lighttpd /usr/lib/lighttpd; do
+                if [ -e "$d/mod_cgi.so" ]; then
+                    LTMODDIR="$d"
+                    LIGHTTPD_BIN="$(command -v lighttpd 2>/dev/null)"
+                    break
+                fi
+            done
+        fi
+        if [ -n "$LIGHTTPD_BIN" ] && [ -n "$LTMODDIR" ]; then
             SERVER="lighttpd"
             MODS='"mod_cgi"'
             HAVE_INDEX=0; HAVE_REDIR=0
@@ -66,7 +75,7 @@ EOF
                 echo 'cgi.assign = ( ".cgi" => "" )'
                 [ "$HAVE_REDIR" -eq 1 ] && echo 'url.redirect = ( "^/$" => "/cgi-bin/argus-k-panel.cgi" )'
             } > "$LTCONF"
-            lighttpd -f "$LTCONF"
+            "$LIGHTTPD_BIN" -m "$LTMODDIR" -f "$LTCONF"
         elif command -v uhttpd >/dev/null 2>&1; then
             SERVER="uhttpd"
             uhttpd -p "$BIND:$PORT" -h "$DOCROOT"

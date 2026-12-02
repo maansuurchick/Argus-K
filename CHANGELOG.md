@@ -2,6 +2,11 @@
 
 Все значимые изменения в проекте Argus-K.
 
+## [5.8.57] — 2026-12-02
+
+### Исправлено
+- Панель на Keenetic Hopper: у роутера два lighttpd — Keenetic'овский (`/usr/sbin`, без mod_cgi) и Entware (`/opt/sbin` + `/opt/lib/lighttpd/mod_cgi.so`). `command -v lighttpd` находил Keenetic'овский и падал. Теперь S98arguspanel явно предпочитает Entware-пару `/opt/sbin/lighttpd` + `/opt/lib/lighttpd` и запускает с `-m /opt/lib/lighttpd`.
+
 ## [5.8.56] — 2026-12-02
 
 ### Исправлено
