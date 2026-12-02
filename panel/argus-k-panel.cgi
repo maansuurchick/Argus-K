@@ -161,7 +161,7 @@ do_configs() {
     authed || { error_json "не авторизован"; return; }
     local cur
     cur=$(cat "$ARGUS_STATE/current_config.txt" 2>/dev/null)
-    cur="${cur##*/}"
+    cur="${cur##*/}"; cur="${cur#sub_}"; cur="${cur%.json}"
     emit_headers json
     ( cd "$CONFIG_DIR" 2>/dev/null && for f in *.json; do
         [ -f "$f" ] || continue
@@ -466,6 +466,7 @@ details summary{cursor:pointer;color:#8c8c8c;font-size:13px;padding:6px 0}
 .cfg:last-child{border-bottom:0}
 .cfg .nm{font-size:13px;color:#e6e9ef}
 .cfg .cur{font-size:11px;color:#52c41a;margin-left:8px}
+.cfg.current{background:rgba(82,196,26,0.10)}
 .cfg button{background:#1890ff;color:#fff;border:0;border-radius:6px;padding:5px 12px;font-size:12px;cursor:pointer}
 .ping{font-size:12px;color:#8c8c8c;flex:0 0 auto;min-width:56px;text-align:right;margin-left:auto}
 pre.log{background:#0a0a0a;border:1px solid #1f1f1f;border-radius:8px;padding:14px;font:12px/1.5 ui-monospace,Menlo,Consolas,monospace;color:#c7cedb;white-space:pre-wrap;word-break:break-word;max-height:60vh;overflow:auto}
@@ -655,7 +656,7 @@ async function setMode(m){const r=await fetch(location.pathname+'?action=mode',{
 async function loadConfigs(){const j=await(await fetch(location.pathname+'?action=configs')).json();const el=document.getElementById('cfg-list');el.innerHTML='';
  if(!j.configs||!j.configs.length){el.innerHTML='<div class="spin">Конфигов нет</div>';return}
  j.configs.forEach(nm=>{const d=document.createElement('div');d.className='cfg';const nmEl=document.createElement('span');nmEl.className='nm';nmEl.textContent=nm;
-  if(nm===j.current)nmEl.innerHTML+='<span class="cur">● текущий</span>';
+  if(nm===j.current){d.className='cfg current';nmEl.innerHTML+='<span class="cur">● текущий</span>';}
   const p=document.createElement('span');p.className='ping';p.id='ping_'+nm;p.textContent='…';
   const b=document.createElement('button');b.textContent='Переключить';b.onclick=()=>{fetch(location.pathname+'?action=switch',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:nm})}).then(r=>r.json()).then(x=>{toast(x.ok?'Переключаем…':'Ошибка: '+x.error,x.ok);setTimeout(loadConfigs,1500)})};
   d.appendChild(nmEl);d.appendChild(p);d.appendChild(b);el.appendChild(d)});
