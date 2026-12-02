@@ -43,22 +43,20 @@ case "$1" in
 <!DOCTYPE html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=/cgi-bin/argus-k-panel.cgi"><script>location.replace('/cgi-bin/argus-k-panel.cgi')</script>
 EOF
         SERVER=""
-        if command -v lighttpd >/dev/null 2>&1; then
+        # Каталог модулей lighttpd с mod_cgi.so: без него CGI не работает — тогда
+        # lighttpd бесполезен и падаем на busybox httpd. На ряде фидов (напр. Hopper)
+        # нет mod_redirect.so / mod_indexfile.so — их просто не включаем.
+        LTMODDIR=""
+        for d in /opt/lib/lighttpd /opt/usr/lib/lighttpd /usr/lib/lighttpd; do
+            [ -e "$d/mod_cgi.so" ] && { LTMODDIR="$d"; break; }
+        done
+        if command -v lighttpd >/dev/null 2>&1 && [ -n "$LTMODDIR" ]; then
             SERVER="lighttpd"
-            # На mips набор модулей lighttpd урезан: mod_redirect.so / mod_indexfile.so
-            # может не быть — lighttpd тогда падает «loading plugins finally failed».
-            # Собираем server.modules только из реально установленных .so-модулей.
-            LTMODDIR=""
-            for d in /opt/lib/lighttpd /opt/usr/lib/lighttpd /usr/lib/lighttpd; do
-                [ -e "$d/mod_cgi.so" ] && { LTMODDIR="$d"; break; }
-            done
             MODS='"mod_cgi"'
             HAVE_INDEX=0; HAVE_REDIR=0
-            if [ -n "$LTMODDIR" ]; then
-                [ -e "$LTMODDIR/mod_staticfile.so" ] && MODS="$MODS, \"mod_staticfile\""
-                [ -e "$LTMODDIR/mod_indexfile.so" ] && { MODS="$MODS, \"mod_indexfile\""; HAVE_INDEX=1; }
-                [ -e "$LTMODDIR/mod_redirect.so" ] && { MODS="$MODS, \"mod_redirect\""; HAVE_REDIR=1; }
-            fi
+            [ -e "$LTMODDIR/mod_staticfile.so" ] && MODS="$MODS, \"mod_staticfile\""
+            [ -e "$LTMODDIR/mod_indexfile.so" ] && { MODS="$MODS, \"mod_indexfile\""; HAVE_INDEX=1; }
+            [ -e "$LTMODDIR/mod_redirect.so" ] && { MODS="$MODS, \"mod_redirect\""; HAVE_REDIR=1; }
             {
                 echo "server.port = $PORT"
                 echo "server.bind = \"$BIND\""

@@ -2,6 +2,11 @@
 
 Все значимые изменения в проекте Argus-K.
 
+## [5.8.56] — 2026-12-02
+
+### Исправлено
+- Панель: если у lighttpd нет `mod_cgi.so` (не установлен `lighttpd-mod-cgi`), S98arguspanel больше не пытается запустить lighttpd вслепую, а падает на фолбэк busybox httpd. На Hopper `lighttpd-mod-indexfile`/`-redirect` в фиде отсутствуют — это нормально, панель работает на `mod_cgi`+`mod_staticfile` по `/cgi-bin/argus-k-panel.cgi`.
+
 ## [5.8.55] — 2026-12-02
 
 ### Исправлено
