@@ -1046,15 +1046,25 @@ read WANT_PANEL
 case "$WANT_PANEL" in
     y|Y|yes|YES)
         SERVER_OK=0
-        command -v lighttpd >/dev/null 2>&1 && SERVER_OK=1
+        # CGI-совместимый сервер: lighttpd С mod_cgi.so (в /opt Entware или /usr),
+        # либо uhttpd/busybox httpd/httpd. Один `command -v lighttpd` мало — на Keenetic
+        # есть свой lighttpd без mod_cgi, и панель на нём не заведётся.
+        [ -e /opt/lib/lighttpd/mod_cgi.so ] && SERVER_OK=1
+        [ -e /usr/lib/lighttpd/mod_cgi.so ] && SERVER_OK=1
         command -v uhttpd >/dev/null 2>&1 && SERVER_OK=1
         command -v httpd >/dev/null 2>&1 && SERVER_OK=1
         busybox --list 2>/dev/null | grep -qx httpd && SERVER_OK=1
         if [ "$SERVER_OK" -eq 0 ]; then
-            echo "Устанавливаю lighttpd (+mod_cgi)..."
+            echo "Устанавливаю lighttpd (+mod_cgi, +mod_redirect)..."
             opkg update >/dev/null 2>&1 || true
-            opkg install lighttpd lighttpd-mod-cgi >/dev/null 2>&1 || true
-            command -v lighttpd >/dev/null 2>&1 && SERVER_OK=1
+            # Каждый пакет отдельно: если какого-то модуля нет в фиде (напр.
+            # mod_indexfile/mod_staticfile на Hopper), остальные всё равно ставятся.
+            opkg install lighttpd >/dev/null 2>&1 || true
+            opkg install lighttpd-mod-cgi >/dev/null 2>&1 || true
+            opkg install lighttpd-mod-redirect >/dev/null 2>&1 || true
+            opkg install lighttpd-mod-indexfile >/dev/null 2>&1 || true
+            opkg install lighttpd-mod-staticfile >/dev/null 2>&1 || true
+            [ -e /opt/lib/lighttpd/mod_cgi.so ] && SERVER_OK=1
         fi
         if [ "$SERVER_OK" -eq 0 ]; then
             echo "Не удалось установить HTTP-сервер."
