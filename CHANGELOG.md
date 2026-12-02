@@ -5,7 +5,7 @@
 ## [5.8.55] — 2026-12-02
 
 ### Исправлено
-- Панель не стартовала на mips (Keenetic Hopper): lighttpd падал «loading plugins finally failed» — в mips-фиде нет `mod_redirect.so`/`mod_indexfile.so`, а S98arguspanel жёстко требовал все 4 модуля. Теперь S98arguspanel определяет установленные .so-модули и собирает `server.modules` только из них (редирект `/` и index.html включаются только если модули есть; панель работает по `/cgi-bin/argus-k-panel.cgi` в любом случае).
+- Панель не стартовала на Keenetic Hopper (ARM): lighttpd падал «loading plugins finally failed» — не установлены `mod_redirect.so`/`mod_indexfile.so` (инсталлер ставит только `lighttpd lighttpd-mod-cgi`), а S98arguspanel жёстко требовал все 4 модуля. Теперь S98arguspanel определяет установленные .so-модули и собирает `server.modules` только из них (редирект `/` и index.html включаются только если модули есть; панель работает по `/cgi-bin/argus-k-panel.cgi` в любом случае).
 
 ## [5.8.54] — 2026-12-02
 
