@@ -281,8 +281,8 @@ run_ping() {
     for f in "$CONFIG_DIR"/*.json; do
         [ -f "$f" ] || continue
         name=$(basename "$f"); name="${name#sub_}"; name="${name%.json}"
-        host=$(jq -r '[.outbounds[] | ((.settings.vnext // [])[] | .address | select(length>0))] + [.outbounds[] | ((.settings.servers // [])[] | .address | select(length>0))] | .[0] // ""' "$f" 2>/dev/null)
-        port=$(jq -r '[.outbounds[] | ((.settings.vnext // [])[] | .port | select(. != null))] + [.outbounds[] | ((.settings.servers // [])[] | .port | select(. != null))] | .[0] // ""' "$f" 2>/dev/null)
+        host=$(jq -r '([.outbounds[]?.settings.vnext[]?.address, .outbounds[]?.settings.servers[]?.address] | map(select(length>0)) | .[0]) // ""' "$f" 2>/dev/null)
+        port=$(jq -r '([.outbounds[]?.settings.vnext[]?.port, .outbounds[]?.settings.servers[]?.port] | map(select(. != null)) | .[0]) // ""' "$f" 2>/dev/null)
         ms="x"
         if [ -n "$host" ] && [ -n "$port" ]; then
             t=$(curl -o /dev/null -s -w "%{time_connect}" --connect-timeout 1 --max-time 2 "http://$host:$port/" 2>/dev/null)
