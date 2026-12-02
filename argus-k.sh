@@ -1,6 +1,6 @@
 #!/bin/sh
 # ============================================================================
-# argus-k.sh  (v5.8.63)
+# argus-k.sh  (v5.8.64)
 # BusyBox ash / KeeneticOS + Entware.
 #
 # Argus-K — автоматическое управление Xray на роутерах Keenetic
@@ -392,7 +392,7 @@ fix_config_ports() {
         .inbounds = $inb
         | .outbounds |= (map(
             if (.protocol == "vless" or .protocol == "vmess" or .protocol == "trojan" or .protocol == "shadowsocks")
-            then (.streamSettings.sockopt.domainStrategy = "UseIPv4")
+            then (.streamSettings = (.streamSettings // {}) | .streamSettings.sockopt = (.streamSettings.sockopt // {}) | .streamSettings.sockopt.domainStrategy = "UseIPv4")
             else .
             end
           ))
@@ -965,7 +965,17 @@ tg_send_curl() {
 }
 send_tg() {
     [ -z "$TG_TOKEN" ] && return 0
-    local body=$(printf '%s' "$1" | head -c 3800)
+    local body i last
+    body=$(printf '%s' "$1" | head -c 3900)
+    # не рвём многобайтовый символ: убираем хвостовые не-ASCII байты (до 4)
+    i=0
+    while [ $i -lt 4 ]; do
+        last=$(printf '%s' "$body" | tail -c 1 | od -An -tu1 2>/dev/null | tr -d ' ')
+        [ -z "$last" ] && break
+        [ "$last" -lt 128 ] 2>/dev/null && break
+        body=$(printf '%s' "$body" | head -c $(( ${#body} - 1 )))
+        i=$((i + 1))
+    done
     # Отправляем в фоне, чтобы не блокировать главный цикл.
     # И с retry: если текущий туннель умирает ровно в момент
     # отправки — main loop успеет переключить конфиг, а мы
@@ -1702,7 +1712,7 @@ $(tail -n 5 "$LOG_FILE" 2>/dev/null)"
 
 # ============================ TELEGRAM: КОМАНДЫ ==============================
 do_upgrade() {
-    local base="https://raw.githubusercontent.com/maansuurchick/Argus-K/main"
+    local base="${UPGRADE_BASE_URL:-https://raw.githubusercontent.com/maansuurchick/Argus-K/main}"
     local tmp="/tmp/argus-k-upgrade.$$"
     mkdir -p "$tmp"
 
@@ -2063,7 +2073,7 @@ send_tg "🟢 Argus-K запущен (конфиг: $(basename "$CURRENT_CONFIG"
 start_background_monitor
 start_tg_poller
 
-log "=== Argus-K запущен (v5.8.63) ==="
+log "=== Argus-K запущен (v5.8.64) ==="
 sleep 10
 
 STATE="UNKNOWN"

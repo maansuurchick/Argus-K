@@ -17,7 +17,7 @@ sed_escape_repl() {
     printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/&/\\&/g' -e 's/|/\\|/g'
 }
 
-HAPP_VERSION_FIXED="4.3.0"
+HAPP_VERSION=""
 
 # ============================================================
 # РЕЖИМ ОБНОВЛЕНИЯ: читаем текущие значения из конфига
@@ -106,11 +106,12 @@ detect_lan_settings() {
             local ip="${cidr%/*}"
             local prefix="${cidr#*/}"
             local net
-            if [ "$prefix" = "24" ]; then
-                net="$(echo "$ip" | cut -d. -f1-3).0/24"
-            else
-                net="$cidr"
-            fi
+            case "$prefix" in
+                24) net="$(echo "$ip" | cut -d. -f1-3).0/24" ;;
+                16) net="$(echo "$ip" | cut -d. -f1-2).0.0/16" ;;
+                8)  net="$(echo "$ip" | cut -d. -f1).0.0.0/8" ;;
+                *)  net="$cidr" ;;
+            esac
             echo "$net|$ip"
             return 0
         fi
@@ -621,12 +622,23 @@ if [ -z "$UA_ID" ]; then
         UA_ID=$(od -An -tu8 -N8 /dev/urandom 2>/dev/null | tr -d ' ')
         echo "  сгенерирован: $UA_ID"
     elif echo "$UA_ID" | grep -q '/'; then
-        PARSED=$(printf '%s' "$UA_ID" | sed 's|.*/||')
-        if echo "$PARSED" | grep -qE '^[0-9]+$'; then
-            echo "  распознан: $PARSED"
-            UA_ID="$PARSED"
+        # полная строка User-Agent: Happ/ВЕРСИЯ/Android/ID — берём и версию, и ID
+        PARSED_ID=$(printf '%s' "$UA_ID" | sed 's|.*/||')
+        PARSED_VER=$(printf '%s' "$UA_ID" | sed -n 's|^Happ/\([0-9][0-9.]*\)/.*|\1|p')
+        if echo "$PARSED_ID" | grep -qE '^[0-9]+$'; then
+            echo "  распознан ID: $PARSED_ID"
+            UA_ID="$PARSED_ID"
+        fi
+        if [ -n "$PARSED_VER" ]; then
+            echo "  распознана версия Happ: $PARSED_VER"
+            HAPP_VERSION="$PARSED_VER"
         fi
     fi
+fi
+
+if [ -z "$HAPP_VERSION" ]; then
+    printf "Версия Happ (Enter — пропустить): "
+    read HAPP_VERSION
 fi
 echo ""
 
@@ -663,7 +675,7 @@ echo ""
 echo "============================================================"
 echo "  ПРОВЕРКА ПОДПИСКИ"
 echo "============================================================"
-UA="Happ/$HAPP_VERSION_FIXED/Android/$UA_ID"
+UA="Happ/${HAPP_VERSION:-4.3.0}/Android/$UA_ID"
 TMP_SUB="/tmp/argus_test_sub.$$"
 
 HTTP_CODE=$(curl -s -L --compressed -o "$TMP_SUB" -w "%{http_code}" \
@@ -1133,7 +1145,7 @@ ESC_TG_TOKEN=$(sed_escape_repl "$TG_TOKEN")
 ESC_TG_CHAT_IDS=$(sed_escape_repl "$TG_CHAT_IDS")
 ESC_SUB_URL=$(sed_escape_repl "$SUB_URL")
 ESC_HWID=$(sed_escape_repl "$HWID")
-ESC_HAPP_VERSION=$(sed_escape_repl "$HAPP_VERSION_FIXED")
+ESC_HAPP_VERSION=$(sed_escape_repl "$HAPP_VERSION")
 ESC_UA_ID=$(sed_escape_repl "$UA_ID")
 ESC_DEVICE_MODEL=$(sed_escape_repl "$DEVICE_MODEL")
 ESC_Z2K_TYPE=$(sed_escape_repl "$Z2K_TYPE")
