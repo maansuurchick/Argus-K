@@ -61,11 +61,18 @@ EOF
         fi
         if [ -n "$LIGHTTPD_BIN" ] && [ -n "$LTMODDIR" ]; then
             SERVER="lighttpd"
+            # Модуль доступен, если есть .so (динамический) или conf.d-сниппет
+            # (статический: на некоторых фидах пакет ставит только
+            # /opt/etc/lighttpd/conf.d/NN-name.conf без .so — напр. mod_redirect).
+            have_mod() {
+                [ -e "$LTMODDIR/$1.so" ] && return 0
+                ls /opt/etc/lighttpd/conf.d/ 2>/dev/null | grep -qi "${1#mod_}"
+            }
             MODS='"mod_cgi"'
             HAVE_INDEX=0; HAVE_REDIR=0
-            [ -e "$LTMODDIR/mod_staticfile.so" ] && MODS="$MODS, \"mod_staticfile\""
-            [ -e "$LTMODDIR/mod_indexfile.so" ] && { MODS="$MODS, \"mod_indexfile\""; HAVE_INDEX=1; }
-            [ -e "$LTMODDIR/mod_redirect.so" ] && { MODS="$MODS, \"mod_redirect\""; HAVE_REDIR=1; }
+            have_mod mod_staticfile && MODS="$MODS, \"mod_staticfile\""
+            have_mod mod_indexfile && { MODS="$MODS, \"mod_indexfile\""; HAVE_INDEX=1; }
+            have_mod mod_redirect && { MODS="$MODS, \"mod_redirect\""; HAVE_REDIR=1; }
             {
                 echo "server.port = $PORT"
                 echo "server.bind = \"$BIND\""
