@@ -93,7 +93,14 @@ EOF
         sleep 1
         if curl -s -i --max-time 3 "http://127.0.0.1:$PORT/cgi-bin/argus-k-panel.cgi" 2>/dev/null \
              | head -20 | grep -qi "Content-Type\|DOCTYPE"; then
-            echo "Панель Argus-K ($SERVER): http://$BIND:$PORT/cgi-bin/argus-k-panel.cgi"
+            # IP роутера для наглядной ссылки (0.0.0.0 = bind на все интерфейсы)
+            LANIP=""
+            for b in br0 br1 br-lan; do
+                LANIP=$(ip -4 -o addr show dev "$b" 2>/dev/null | awk '{print $4}' | cut -d/ -f1 | head -1)
+                [ -n "$LANIP" ] && break
+            done
+            [ -z "$LANIP" ] && LANIP="$BIND"
+            echo "Панель Argus-K ($SERVER): http://$LANIP:$PORT/cgi-bin/argus-k-panel.cgi"
         else
             echo "WARNING: CGI не сработал ($SERVER) — проверь $DOCROOT/cgi-bin/argus-k-panel.cgi"
         fi
