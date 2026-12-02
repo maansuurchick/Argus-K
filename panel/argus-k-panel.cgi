@@ -285,7 +285,7 @@ run_ping() {
         port=$(jq -r '[.outbounds[] | ((.settings.vnext // [])[] | .port | select(. != null))] + [.outbounds[] | ((.settings.servers // [])[] | .port | select(. != null))] | .[0] // ""' "$f" 2>/dev/null)
         ms="x"
         if [ -n "$host" ] && [ -n "$port" ]; then
-            t=$(curl -o /dev/null -s -w "%{time_connect}" --connect-timeout 1 "http://$host:$port/" 2>/dev/null)
+            t=$(curl -o /dev/null -s -w "%{time_connect}" --connect-timeout 1 --max-time 2 "http://$host:$port/" 2>/dev/null)
             ms=$(awk -v t="$t" 'BEGIN{if(t+0 > 0.0005) printf "%.0f", t*1000; else print "x"}')
         fi
         key=$(printf '%s' "$name" | jq -R . 2>/dev/null)
