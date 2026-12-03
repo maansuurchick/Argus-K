@@ -453,6 +453,11 @@ body{font:14px/1.6 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;backgrou
 .logo{height:64px;display:flex;align-items:center;padding:0 20px;font-size:18px;font-weight:700;color:var(--txt);border-bottom:1px solid var(--line);letter-spacing:-.02em}
 .logo b{color:var(--cy);margin-right:6px;text-shadow:0 0 16px rgba(0,216,214,.6);font-size:22px}
 .nav{padding:16px 12px;flex:1}
+.sfoot{padding:12px;border-top:1px solid var(--line)}
+.sfoot .gh{display:flex;align-items:center;gap:10px;height:42px;padding:0 14px;border-radius:8px;color:var(--dim);text-decoration:none;font-size:13.5px;border:1px solid transparent;transition:all .2s}
+.sfoot .gh:hover{color:var(--cy);background:rgba(0,216,214,.08);border-color:rgba(0,216,214,.25)}
+.sfoot .gh svg{flex:0 0 18px}
+.sfoot .gh .ext{margin-left:auto;opacity:.5;font-size:12px}
 .nav a{display:flex;align-items:center;height:44px;padding:0 14px;border-radius:8px;color:var(--dim);cursor:pointer;font-size:13.5px;text-decoration:none;margin-bottom:2px;position:relative;transition:all .2s;border-left:2px solid transparent}
 .nav a:hover{color:var(--txt);background:rgba(148,163,184,.08)}
 .nav a.active{color:var(--cy);background:linear-gradient(90deg,rgba(0,216,214,.12),transparent 70%);border-left-color:var(--cy)}
@@ -489,10 +494,9 @@ h1.page-title{font-size:22px;font-weight:700;margin:0 0 24px;color:var(--txt);le
 .row label{color:var(--dim);flex:0 0 44%;font-size:13px}
 .row input[type=text],.row input[type=password],.row input[type=number],.row select{flex:1;padding:9px 12px;border-radius:8px;border:1px solid rgba(148,163,184,.2);background:rgba(8,12,20,.5);color:var(--txt);font-size:13px;outline:none;transition:all .2s}
 .row input:focus,.row select:focus{border-color:var(--cy);box-shadow:0 0 0 3px rgba(0,216,214,.12)}
-.row .switch{position:relative;width:44px;height:24px}
-.row .switch{flex:0 0 44px;width:44px}
-.switch input{opacity:0;width:0;height:0}
-.slider{position:absolute;inset:0;background:rgba(148,163,184,.25);border-radius:22px;cursor:pointer;transition:.25s}
+.row .switch{position:relative;display:block;width:44px;height:24px;min-width:44px;max-width:44px;flex:0 0 44px;align-self:center}
+.switch input{opacity:0;width:0;height:0;position:absolute}
+.slider{position:absolute;top:0;left:0;right:0;bottom:0;background:rgba(148,163,184,.25);border-radius:12px;cursor:pointer;transition:.25s}
 .slider:before{content:"";position:absolute;height:18px;width:18px;left:3px;top:3px;background:#cbd5e1;border-radius:50%;transition:.25s;box-shadow:0 1px 4px rgba(0,0,0,.4)}
 .switch input:checked+.slider{background:linear-gradient(135deg,var(--cy),var(--cy2));box-shadow:0 0 12px rgba(0,216,214,.4)}
 .switch input:checked+.slider:before{transform:translateX(20px);background:#fff}
@@ -553,7 +557,9 @@ h1.page-title{font-size:19px;margin-bottom:16px}
 .card .hd{padding:12px 14px;font-size:12px}.card .bd{padding:14px}
 .row{flex-direction:column;align-items:stretch;gap:6px}
 .row label{flex:0 0 auto;width:100%}
-.row .switch{align-self:flex-start}
+.row.tg{flex-direction:row;align-items:center;justify-content:space-between}
+.row.tg>label:first-child{width:auto;flex:1 1 auto}
+.row.tg .switch{width:44px;flex:0 0 44px}
 .cfg{flex-wrap:nowrap;gap:8px;padding:12px 14px;align-items:center}
 .cfg button{padding:6px 10px;font-size:12px}
 .crumbs{display:none}
@@ -575,6 +581,7 @@ pre.log{font-size:11px;padding:12px;max-height:55vh}
 <a data-page="diag"><span class="ic">⌕</span><span class="txt">Диагностика</span></a>
 <a data-page="log"><span class="ic">≡</span><span class="txt">Лог</span></a>
 </nav>
+<div class="sfoot"><a class="gh" href="https://github.com/maansuurchick/Argus-K" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 16 16" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg><span class="txt">GitHub</span><span class="ext">↗</span></a></div>
 </aside>
 <div class="main">
 <header class="header">
@@ -721,7 +728,7 @@ function nav(){document.querySelectorAll('.nav a').forEach(a=>{a.onclick=()=>{go
 nav();
 (function(){const h=(location.hash||'').replace('#','');if(['dash','settings','configs','diag','log'].indexOf(h)>=0)go(h)}());
 
-function mkRow(f){const r=document.createElement('div');r.className='row';const l=document.createElement('label');l.textContent=f.label;r.appendChild(l);
+function mkRow(f){const r=document.createElement('div');r.className='row'+(f.type==='toggle'?' tg':'');const l=document.createElement('label');l.textContent=f.label;r.appendChild(l);
  if(f.type==='toggle'){const sw=document.createElement('label');sw.className='switch';sw.innerHTML='<input type="checkbox" id="f_'+f.key+'"><span class="slider"></span>';r.appendChild(sw)}
  else if(f.type==='select'){const s=document.createElement('select');s.id='f_'+f.key;(f.opts||[]).forEach(o=>{const x=document.createElement('option');x.value=o;x.textContent=o;s.appendChild(x)});r.appendChild(s)}
  else{const i=document.createElement('input');i.id='f_'+f.key;i.type=f.type==='password'?'password':(f.type==='num'?'number':'text');r.appendChild(i)}
