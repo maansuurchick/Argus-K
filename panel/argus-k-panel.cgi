@@ -395,6 +395,7 @@ do_save() {
 
 # ============================ СТРАНИЦЫ ======================================
 
+
 login_page() {
     emit_headers html
     cat << 'HTML'
@@ -403,20 +404,27 @@ login_page() {
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Argus-K — вход</title>
 <style>
-*{box-sizing:border-box}body{margin:0;font:14px/1.5 -apple-system,Segoe UI,Roboto,sans-serif;background:#0a0a0a;color:#e6e9ef;display:flex;align-items:center;justify-content:center;min-height:100vh}
-.card{background:#141414;border:1px solid #2a2a2a;border-radius:8px;padding:32px;width:340px}
-.logo{font-size:20px;font-weight:700;margin-bottom:4px}.logo span{color:#1890ff}
-.sub{color:#8c8c8c;font-size:13px;margin-bottom:20px}
-input{width:100%;padding:10px;border-radius:6px;border:1px solid #303030;background:#0a0a0a;color:#e6e9ef;font-size:14px;outline:none}
-input:focus{border-color:#1890ff}
-button{width:100%;margin-top:12px;padding:10px;border:0;border-radius:6px;background:#1890ff;color:#fff;font-size:14px;font-weight:600;cursor:pointer}
-button:hover{background:#4096ff}
-.err{color:#ff4d4f;font-size:13px;margin-top:10px;min-height:18px}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font:14px/1.6 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;background:radial-gradient(ellipse at 50% -10%,#10203a 0%,#080c14 55%);color:#f0f6fc;min-height:100vh;display:flex;align-items:center;justify-content:center;overflow:hidden}
+body::before{content:"";position:fixed;inset:0;background:radial-gradient(circle 1px at 20% 30%,rgba(0,216,214,.25) 0%,transparent 100%),radial-gradient(circle 1px at 80% 70%,rgba(0,216,214,.15) 0%,transparent 100%);pointer-events:none}
+.card{background:rgba(13,17,23,.85);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);border:1px solid rgba(148,163,184,.15);border-radius:16px;padding:40px 36px;width:380px;position:relative;box-shadow:0 20px 60px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.06)}
+.card::before{content:"";position:absolute;top:-1px;left:20%;right:20%;height:1px;background:linear-gradient(90deg,transparent,rgba(0,216,214,.5),transparent)}
+.logo{font-size:24px;font-weight:700;margin-bottom:6px;letter-spacing:-.03em;text-align:center}
+.logo b{color:#00d8d6;text-shadow:0 0 24px rgba(0,216,214,.7)}
+.sub{color:#94a3b8;font-size:13px;margin-bottom:28px;text-align:center}
+input{width:100%;padding:12px 14px;border-radius:10px;border:1px solid rgba(148,163,184,.25);background:rgba(8,12,20,.6);color:#f0f6fc;font-size:14px;outline:none;transition:all .25s}
+input:focus{border-color:#00d8d6;box-shadow:0 0 0 3px rgba(0,216,214,.15)}
+input::placeholder{color:#475569}
+button{width:100%;margin-top:16px;padding:12px;border:0;border-radius:10px;background:linear-gradient(135deg,#00d8d6 0%,#0891b2 100%);color:#041018;font-size:14px;font-weight:700;cursor:pointer;transition:all .25s;letter-spacing:.02em}
+button:hover{box-shadow:0 8px 24px rgba(0,216,214,.35);transform:translateY(-1px)}
+.err{color:#ef4444;font-size:13px;margin-top:12px;min-height:18px;text-align:center}
 </style></head><body>
-<div class="card"><div class="logo">Argus-<span>K</span></div>
+<div class="card">
+<div class="logo">Argus-<b>K</b></div>
 <div class="sub">Панель управления</div>
 <input type="password" id="pw" placeholder="Пароль" autofocus>
-<button onclick="login()">Войти</button><div class="err" id="err"></div></div>
+<button onclick="login()">Войти</button>
+<div class="err" id="err"></div></div>
 <script>
 async function login(){const r=await fetch(location.pathname+'?action=login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:document.getElementById('pw').value})});
 if(r.ok){location.reload()}else{let j=await r.json().catch(()=>({}));document.getElementById('err').textContent=j.error||'Ошибка'}}
@@ -436,65 +444,86 @@ main_page() {
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Argus-K — панель</title>
 <style>
-*{box-sizing:border-box}body{margin:0;font:14px/1.5 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;background:#0a0a0a;color:rgba(255,255,255,.85)}
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--bg:#080c14;--side:#0d1117;--card:rgba(13,17,23,.7);--line:rgba(148,163,184,.12);--txt:#f0f6fc;--dim:#94a3b8;--dim2:#64748b;--cy:#00d8d6;--cy2:#0891b2;--grn:#22c55e;--amb:#f59e0b;--red:#ef4444}
+body{font:14px/1.6 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;background:radial-gradient(ellipse at 70% -10%,#0c1524 0%,var(--bg) 60%);color:var(--txt)}
 .layout{display:flex;min-height:100vh}
-.sider{width:190px;background:#000;flex:0 0 190px;display:flex;flex-direction:column;border-right:1px solid #1f1f1f}
-.logo{height:56px;display:flex;align-items:center;padding:0 20px;font-size:17px;font-weight:700;color:#fff;border-bottom:1px solid #1f1f1f}
-.logo b{color:#1890ff;margin-right:4px}
-.nav{padding:12px 8px;flex:1}
-.nav a{display:flex;align-items:center;height:40px;padding:0 12px;border-radius:6px;color:rgba(255,255,255,.65);cursor:pointer;font-size:13px;text-decoration:none;margin-bottom:2px}
-.nav a:hover{color:#fff;background:#1f1f1f}
-.nav a.active{color:#1890ff;background:rgba(24,144,255,.1)}
-.nav a .ic{font-size:20px;width:24px;margin-right:10px;opacity:.85;text-align:center;flex:0 0 auto}
+.sider{width:210px;background:linear-gradient(180deg,rgba(13,17,23,.95) 0%,rgba(8,12,20,.98) 100%);flex:0 0 210px;display:flex;flex-direction:column;border-right:1px solid var(--line);position:relative}
+.sider::after{content:"";position:absolute;top:0;right:0;width:1px;height:100%;background:linear-gradient(180deg,transparent 0%,rgba(0,216,214,.3) 50%,transparent 100%);opacity:.5}
+.logo{height:64px;display:flex;align-items:center;padding:0 20px;font-size:18px;font-weight:700;color:var(--txt);border-bottom:1px solid var(--line);letter-spacing:-.02em}
+.logo b{color:var(--cy);margin-right:6px;text-shadow:0 0 16px rgba(0,216,214,.6);font-size:22px}
+.nav{padding:16px 12px;flex:1}
+.nav a{display:flex;align-items:center;height:44px;padding:0 14px;border-radius:8px;color:var(--dim);cursor:pointer;font-size:13.5px;text-decoration:none;margin-bottom:2px;position:relative;transition:all .2s;border-left:2px solid transparent}
+.nav a:hover{color:var(--txt);background:rgba(148,163,184,.08)}
+.nav a.active{color:var(--cy);background:linear-gradient(90deg,rgba(0,216,214,.12),transparent 70%);border-left-color:var(--cy)}
+.nav a.active .ic{filter:drop-shadow(0 0 6px rgba(0,216,214,.5))}
+.nav a .ic{font-size:19px;width:26px;margin-right:12px;opacity:.9;text-align:center;flex:0 0 auto}
 .main{flex:1;display:flex;flex-direction:column;min-width:0}
-.header{height:56px;display:flex;align-items:center;justify-content:space-between;padding:0 24px;background:#000;border-bottom:1px solid #1f1f1f}
-.crumbs{font-size:13px;color:#8c8c8c}.crumbs b{color:#fff;font-weight:500}
-.header .btn{background:#141414;border:1px solid #303030;color:#e6e9ef;border-radius:6px;padding:6px 14px;font-size:13px;cursor:pointer}
-.content{flex:1;padding:24px;overflow:auto}
-.page{display:none}.page.active{display:block}
-h1.page-title{font-size:20px;font-weight:600;margin:0 0 20px;color:#fff}
+.header{height:64px;display:flex;align-items:center;justify-content:space-between;padding:0 28px;background:rgba(8,12,20,.6);backdrop-filter:blur(20px);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:50}
+.crumbs{font-size:13px;color:var(--dim2)}.crumbs b{color:var(--txt);font-weight:500}
+.header .btn{background:rgba(148,163,184,.08);border:1px solid rgba(148,163,184,.2);color:var(--txt);border-radius:8px;padding:8px 16px;font-size:13px;cursor:pointer;transition:all .2s}
+.header .btn:hover{border-color:rgba(0,216,214,.5);color:var(--cy)}
+.content{flex:1;padding:28px;overflow:auto}
+.page{display:none}.page.active{display:block;animation:fadein .35s ease}
+@keyframes fadein{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+h1.page-title{font-size:22px;font-weight:700;margin:0 0 24px;color:var(--txt);letter-spacing:-.02em}
 .grid{display:grid;gap:16px}
 .grid-4{grid-template-columns:repeat(4,1fr)}.grid-3{grid-template-columns:repeat(3,1fr)}.grid-2{grid-template-columns:repeat(2,1fr)}
-.menu-btn{display:none}.backdrop{display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:99}.backdrop.show{display:block}
-@media(max-width:900px){.grid-4,.grid-3{grid-template-columns:repeat(2,1fr)}.menu-btn{display:flex;align-items:center;justify-content:center;width:40px;height:40px;background:transparent;border:1px solid #303030;border-radius:6px;color:#fff;font-size:20px;cursor:pointer;flex:0 0 auto}.sider{position:fixed;left:-230px;top:0;bottom:0;width:220px;flex:0 0 220px;z-index:100;transition:left .25s;box-shadow:2px 0 14px rgba(0,0,0,.55)}.sider.open{left:0}.sider .logo{font-size:17px;justify-content:flex-start;padding:0 20px}.sider .logo b{font-size:17px;margin-right:4px}.sider .nav a{justify-content:flex-start;padding:0 12px;height:44px}.sider .nav a span.txt{display:inline}.sider .nav a .ic{margin-right:10px;font-size:20px;width:24px}}
-.card{background:#141414;border:1px solid #1f1f1f;border-radius:8px}
-.card .hd{padding:12px 16px;font-size:14px;font-weight:600;color:#fff;border-bottom:1px solid #1f1f1f}
-.card .bd{padding:16px}
-.stat{padding:16px}.stat .lbl{font-size:12px;color:#8c8c8c}.stat .val{font-size:26px;font-weight:600;color:#fff;margin-top:2px}
-.stat .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
-.dot.ok{background:#52c41a}.dot.warn{background:#faad14}.dot.err{background:#ff4d4f}.dot.off{background:#595959}
-.big-num{font-size:26px;font-weight:600;color:#fff}.big-num small{font-size:13px;color:#8c8c8c;font-weight:400}
-.mode-btn{flex:1;padding:12px;border-radius:6px;border:1px solid #303030;background:#1a1a1a;color:#e6e9ef;font-size:14px;font-weight:600;cursor:pointer;text-align:center}
-.mode-btn:hover{border-color:#1890ff;color:#1890ff}
-.mode-btn.on{background:#1890ff;border-color:#1890ff;color:#fff}
-.row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid #1d1d1d}
+.menu-btn{display:none}.backdrop{display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:99}.backdrop.show{display:block}
+@media(max-width:900px){.grid-4,.grid-3{grid-template-columns:repeat(2,1fr)}.menu-btn{display:flex;align-items:center;justify-content:center;width:40px;height:40px;background:transparent;border:1px solid rgba(148,163,184,.2);border-radius:8px;color:var(--txt);font-size:20px;cursor:pointer;flex:0 0 auto}.sider{position:fixed;left:-230px;top:0;bottom:0;width:220px;flex:0 0 220px;z-index:100;transition:left .25s;box-shadow:2px 0 14px rgba(0,0,0,.55)}.sider.open{left:0}}
+.card{background:var(--card);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1px solid var(--line);border-radius:12px;position:relative;transition:border-color .25s,box-shadow .25s}
+.card:hover{border-color:rgba(148,163,184,.25);box-shadow:0 8px 32px rgba(0,0,0,.3)}
+.card .hd{padding:14px 18px;font-size:13px;font-weight:600;color:var(--txt);border-bottom:1px solid var(--line);letter-spacing:.01em;text-transform:uppercase}
+.card .bd{padding:18px}
+.stat{padding:20px}.stat .lbl{font-size:11px;color:var(--dim2);text-transform:uppercase;letter-spacing:.08em;font-weight:600}.stat .val{font-size:24px;font-weight:700;color:var(--txt);margin-top:6px;letter-spacing:-.02em}
+.stat .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:8px;position:relative}
+.dot.ok{background:var(--grn)}.dot.ok::after{content:"";position:absolute;inset:-4px;border-radius:50%;border:2px solid rgba(34,197,94,.4);animation:pulse 2s infinite}
+.dot.warn{background:var(--amb)}.dot.err{background:var(--red)}.dot.off{background:var(--dim2)}
+@keyframes pulse{0%{transform:scale(.8);opacity:1}100%{transform:scale(1.8);opacity:0}}
+.big-num{font-size:28px;font-weight:700;color:var(--txt);letter-spacing:-.02em}.big-num small{font-size:13px;color:var(--dim2);font-weight:400}
+.mode-btn{flex:1;padding:13px;border-radius:10px;border:1px solid rgba(148,163,184,.2);background:rgba(13,17,23,.6);color:var(--txt);font-size:14px;font-weight:600;cursor:pointer;text-align:center;transition:all .25s}
+.mode-btn:hover{border-color:var(--cy);color:var(--cy);box-shadow:0 0 20px rgba(0,216,214,.1)}
+.mode-btn.on{background:linear-gradient(135deg,var(--cy) 0%,var(--cy2) 100%);border-color:transparent;color:#041018;box-shadow:0 4px 20px rgba(0,216,214,.3)}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid rgba(148,163,184,.08)}
 .row:last-child{border-bottom:0}
-.row label{color:rgba(255,255,255,.7);flex:0 0 44%;font-size:13px}
-.row input[type=text],.row input[type=password],.row input[type=number],.row select{flex:1;padding:8px 10px;border-radius:6px;border:1px solid #303030;background:#0a0a0a;color:#e6e9ef;font-size:13px;outline:none}
-.row input:focus,.row select:focus{border-color:#1890ff}
-.row .switch{position:relative;width:44px;height:24px;flex:0 0 44px}
+.row label{color:var(--dim);flex:0 0 44%;font-size:13px}
+.row input[type=text],.row input[type=password],.row input[type=number],.row select{flex:1;padding:9px 12px;border-radius:8px;border:1px solid rgba(148,163,184,.2);background:rgba(8,12,20,.5);color:var(--txt);font-size:13px;outline:none;transition:all .2s}
+.row input:focus,.row select:focus{border-color:var(--cy);box-shadow:0 0 0 3px rgba(0,216,214,.12)}
+.row .switch{position:relative;width:44px;height:24px}
+.row .switch{flex:0 0 44px;width:44px}
 .switch input{opacity:0;width:0;height:0}
-.slider{position:absolute;inset:0;background:#303030;border-radius:22px;cursor:pointer;transition:.2s}
-.slider:before{content:"";position:absolute;height:18px;width:18px;left:3px;top:3px;background:#8c8c8c;border-radius:50%;transition:.2s}
-.switch input:checked+.slider{background:#1890ff}
+.slider{position:absolute;inset:0;background:rgba(148,163,184,.25);border-radius:22px;cursor:pointer;transition:.25s}
+.slider:before{content:"";position:absolute;height:18px;width:18px;left:3px;top:3px;background:#cbd5e1;border-radius:50%;transition:.25s;box-shadow:0 1px 4px rgba(0,0,0,.4)}
+.switch input:checked+.slider{background:linear-gradient(135deg,var(--cy),var(--cy2));box-shadow:0 0 12px rgba(0,216,214,.4)}
 .switch input:checked+.slider:before{transform:translateX(20px);background:#fff}
-details summary{cursor:pointer;color:#8c8c8c;font-size:13px;padding:6px 0}
-.cfg{display:flex;align-items:center;justify-content:space-between;padding:10px 16px;border-bottom:1px solid #1d1d1d}
+details summary{cursor:pointer;color:var(--dim2);font-size:13px;padding:8px 0;transition:color .2s}
+details summary:hover{color:var(--cy)}
+.cfg{display:flex;align-items:center;justify-content:space-between;padding:12px 18px;border-bottom:1px solid rgba(148,163,184,.08);transition:background .2s}
+.cfg:hover{background:rgba(148,163,184,.05)}
 .cfg:last-child{border-bottom:0}
-.cfg .nm{font-size:13px;color:#e6e9ef}
-.cfg .cur{font-size:11px;color:#52c41a;margin-left:8px}
-.cfg.current{background:rgba(82,196,26,0.10)}
-.cfg button{background:#1890ff;color:#fff;border:0;border-radius:6px;padding:5px 12px;font-size:12px;cursor:pointer}
-.ping{font-size:12px;color:#8c8c8c;flex:0 0 auto;min-width:56px;text-align:right;margin-left:auto}
-pre.log{background:#0a0a0a;border:1px solid #1f1f1f;border-radius:8px;padding:14px;font:12px/1.5 ui-monospace,Menlo,Consolas,monospace;color:#c7cedb;white-space:pre-wrap;word-break:break-word;max-height:60vh;overflow:auto}
-.legend{display:flex;gap:20px;justify-content:center;font-size:12px;color:#8c8c8c;margin-top:8px}
+.cfg .nm{font-size:13px;color:var(--txt)}
+.cfg .cur{font-size:11px;color:var(--grn);margin-left:8px}
+.cfg.current{background:linear-gradient(90deg,rgba(34,197,94,.12),transparent 60%);border-left:3px solid var(--grn)}
+.cfg.current:hover{background:linear-gradient(90deg,rgba(34,197,94,.15),transparent 60%)}
+.cfg button{background:rgba(0,216,214,.12);color:var(--cy);border:1px solid rgba(0,216,214,.3);border-radius:8px;padding:6px 14px;font-size:12px;cursor:pointer;transition:all .2s;font-weight:600}
+.cfg button:hover{background:var(--cy);color:#041018;box-shadow:0 4px 12px rgba(0,216,214,.3)}
+.ping{font-size:12px;color:var(--dim2);flex:0 0 auto;min-width:56px;text-align:right;margin-left:auto}
+pre.log{background:rgba(8,12,20,.7);border:1px solid var(--line);border-radius:12px;padding:16px;font:12px/1.6 ui-monospace,Menlo,Consolas,monospace;color:#c7d2e0;white-space:pre-wrap;word-break:break-word;max-height:60vh;overflow:auto}
+.legend{display:flex;gap:20px;justify-content:center;font-size:12px;color:var(--dim2);margin-top:8px}
 .legend .d{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:6px}
-.d.up{background:#13c2c2}.d.down{background:#1890ff}
-.spin{color:#8c8c8c;font-size:13px;padding:20px;text-align:center}
+.d.up{background:var(--cy)}.d.down{background:#3b82f6}
+.spin{color:var(--dim2);font-size:13px;padding:20px;text-align:center}
 .dg{font-size:13px;line-height:1.7;padding:2px 0;white-space:pre-wrap;word-break:break-word}
-.dg.ok{color:#52c41a}.dg.err{color:#ff4d4f}.dg.warn{color:#faad14}.dg.info{color:#1890ff}.dg.plain{color:rgba(255,255,255,.72)}
-.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#141414;border:1px solid #303030;padding:12px 20px;border-radius:8px;opacity:0;transition:.25s;pointer-events:none;z-index:99}
-.toast.ok{border-color:#52c41a}.toast.err{border-color:#ff4d4f}
+.dg.ok{color:var(--grn)}.dg.err{color:var(--red)}.dg.warn{color:var(--amb)}.dg.info{color:var(--cy)}.dg.plain{color:rgba(240,246,252,.75)}
+.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(20px);background:rgba(13,17,23,.95);backdrop-filter:blur(20px);border:1px solid rgba(148,163,184,.3);border-left:4px solid var(--cy);padding:13px 22px;border-radius:12px;opacity:0;transition:all .3s;pointer-events:none;z-index:999;box-shadow:0 8px 32px rgba(0,0,0,.5)}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.toast.ok{border-left-color:var(--grn)}.toast.err{border-left-color:var(--red)}
+.tbar{display:flex;align-items:center;gap:20px;flex-wrap:wrap;padding:18px;border:1px solid var(--line);border-radius:12px;background:var(--card);backdrop-filter:blur(16px)}
+.tbar .upv{display:flex;flex-direction:column;min-width:180px}
+.tbar .upv .l{font-size:11px;color:var(--dim2);text-transform:uppercase;letter-spacing:.08em;font-weight:600}
+.tbar .upv .v{font-size:26px;font-weight:700;letter-spacing:-.02em;margin-top:2px}
+.tbar .upv .v.tu{color:#3b82f6}.tbar .upv .v.td{color:var(--cy)}
+.tbar .upv .u{font-size:12px;color:var(--dim2);margin-top:6px}
 </style></head><body>
 <div class="backdrop" id="backdrop" onclick="toggleMenu()"></div>
 <div class="layout">
@@ -510,7 +539,7 @@ pre.log{background:#0a0a0a;border:1px solid #1f1f1f;border-radius:8px;padding:14
 </aside>
 <div class="main">
 <header class="header">
-<div style="display:flex;align-items:center">
+<div style="display:flex;align-items:center;gap:12px">
 <button class="menu-btn" id="btn-menu" onclick="toggleMenu()">☰</button>
 <div class="crumbs">Home / <b>Панель</b></div>
 </div>
@@ -523,31 +552,36 @@ pre.log{background:#0a0a0a;border:1px solid #1f1f1f;border-radius:8px;padding:14
 <div class="grid grid-4">
 <div class="card stat"><div class="lbl">Xray</div><div class="val"><span class="dot off" id="st-xray"></span><span id="st-xray-t">—</span></div></div>
 <div class="card stat"><div class="lbl">Редирект (VPN)</div><div class="val"><span class="dot off" id="st-proxy"></span><span id="st-proxy-t">—</span></div></div>
-<div class="card stat"><div class="lbl">Конфиг</div><div class="val" style="font-size:14px;line-height:1.3" id="st-config">—</div></div>
-<div class="card stat"><div class="lbl">Режим</div><div class="val" style="font-size:14px" id="st-mode">—</div></div>
+<div class="card stat"><div class="lbl">Конфиг</div><div class="val" style="font-size:15px;line-height:1.35" id="st-config">—</div></div>
+<div class="card stat"><div class="lbl">Режим</div><div class="val" style="font-size:15px" id="st-mode">—</div></div>
 </div>
 
 <div class="card" style="margin-top:16px"><div class="hd">Управление режимом</div>
-<div class="bd" style="display:flex;gap:10px">
-<button class="mode-btn" onclick="setMode('on')">▶️ ВКЛ прокси</button>
-<button class="mode-btn" onclick="setMode('off')">⏹️ ВЫКЛ прокси</button>
-<button class="mode-btn" onclick="setMode('auto')">🔄 АВТО</button>
-<button class="mode-btn" onclick="setMode('next')">⏭️ След. конфиг</button>
+<div class="bd" style="display:flex;gap:10px;flex-wrap:wrap">
+<button class="mode-btn" onclick="setMode('on')">▶ ВКЛ прокси</button>
+<button class="mode-btn" onclick="setMode('off')">⏹ ВЫКЛ прокси</button>
+<button class="mode-btn" onclick="setMode('auto')">↻ АВТО</button>
+<button class="mode-btn" onclick="setMode('next')">⏭ След. конфиг</button>
 </div></div>
 
 <div class="grid grid-2" style="margin-top:16px">
 <div class="card"><div class="hd">Трафик через VPN</div>
-<div class="bd"><div class="big-num" id="tr-up">0 B</div><div class="lbl" style="font-size:12px;color:#8c8c8c">отправлено (uplink)</div>
-<div class="big-num" style="margin-top:14px" id="tr-down">0 B</div><div class="lbl" style="font-size:12px;color:#8c8c8c">получено (downlink)</div><div class="lbl" id="tr-uptime" style="font-size:12px;color:#8c8c8c;margin-top:12px"></div></div></div>
+<div class="bd">
+<div class="tbar">
+<div class="upv"><div class="l">Отправлено</div><div class="v tu" id="tr-up">0 B</div><div class="u">uplink</div></div>
+<div class="upv"><div class="l">Получено</div><div class="v td" id="tr-down">0 B</div><div class="u">downlink</div></div>
+</div>
+<div class="u" id="tr-uptime" style="font-size:12px;color:var(--dim2);margin-top:14px"></div>
+</div></div>
 <div class="card"><div class="hd">Скорость через VPN</div>
 <div class="bd">
 <div style="display:flex;gap:24px;margin-bottom:10px">
-<div><div class="lbl" style="font-size:12px;color:#8c8c8c">Приём</div><div class="big-num" style="font-size:20px" id="sp-down">0 B/s</div></div>
-<div><div class="lbl" style="font-size:12px;color:#8c8c8c">Отдача</div><div class="big-num" style="font-size:20px" id="sp-up">0 B/s</div></div>
+<div><div class="l" style="font-size:11px;color:var(--dim2);text-transform:uppercase;letter-spacing:.08em;font-weight:600">Приём</div><div class="big-num" style="font-size:20px" id="sp-down">0 B/s</div></div>
+<div><div class="l" style="font-size:11px;color:var(--dim2);text-transform:uppercase;letter-spacing:.08em;font-weight:600">Отдача</div><div class="big-num" style="font-size:20px" id="sp-up">0 B/s</div></div>
 </div>
 <svg id="chart" width="100%" height="160" viewBox="0 0 600 160" preserveAspectRatio="none"></svg>
 <div class="legend"><span><span class="d up"></span>Приём</span><span><span class="d down"></span>Отдача</span></div>
-<div class="lbl" style="font-size:11px;color:#595959;text-align:center;margin-top:6px" id="tr-err"></div>
+<div style="font-size:11px;color:var(--dim2);text-align:center;margin-top:6px" id="tr-err"></div>
 </div></div>
 </div>
 </section>
@@ -561,12 +595,12 @@ pre.log{background:#0a0a0a;border:1px solid #1f1f1f;border-radius:8px;padding:14
 <div class="card" style="margin-top:16px">
 <div class="hd">Свои домены для split-routing</div>
 <div class="bd">
-<div class="lbl" style="font-size:12px;color:#8c8c8c;margin-bottom:10px;line-height:1.5">Домены, которые будут ходить напрямую (мимо VPN) — например, сайты банков и госуслуг, где VPN мешает. Вступают в силу после перезапуска Argus-K.</div>
+<div style="font-size:12px;color:var(--dim2);margin-bottom:12px;line-height:1.6">Домены, которые будут ходить напрямую (мимо VPN) — например, сайты банков и госуслуг, где VPN мешает. Вступают в силу после перезапуска Argus-K.</div>
 <div style="display:flex;gap:8px;margin-bottom:12px">
-<input type="text" id="split-input" placeholder="example.com" style="flex:1;padding:8px 10px;border-radius:6px;border:1px solid #303030;background:#0a0a0a;color:#e6e9ef;font-size:13px;outline:none">
-<button class="mode-btn" style="flex:0 0 auto;padding:8px 16px" onclick="addDomain()">Добавить</button>
+<input type="text" id="split-input" placeholder="example.com" style="flex:1;padding:9px 12px;border-radius:8px;border:1px solid rgba(148,163,184,.2);background:rgba(8,12,20,.5);color:var(--txt);font-size:13px;outline:none">
+<button class="mode-btn" style="flex:0 0 auto;padding:9px 16px" onclick="addDomain()">Добавить</button>
 </div>
-<input type="text" id="split-search" placeholder="Поиск по доменам…" style="width:100%;padding:8px 10px;border-radius:6px;border:1px solid #303030;background:#0a0a0a;color:#e6e9ef;font-size:13px;outline:none;margin-bottom:10px" oninput="renderDomains()">
+<input type="text" id="split-search" placeholder="Поиск по доменам…" style="width:100%;padding:9px 12px;border-radius:8px;border:1px solid rgba(148,163,184,.2);background:rgba(8,12,20,.5);color:var(--txt);font-size:13px;outline:none;margin-bottom:10px" oninput="renderDomains()">
 <div id="split-list" class="spin">Загрузка…</div>
 <div id="split-more" style="text-align:center;margin-top:8px;display:none"></div>
 </div>
@@ -576,12 +610,12 @@ pre.log{background:#0a0a0a;border:1px solid #1f1f1f;border-radius:8px;padding:14
 <section id="page-configs" class="page">
 <h1 class="page-title">Конфиги VPN</h1>
 <div class="card"><div class="hd">Список (текущий подсвечен)</div><div class="bd" style="padding:0" id="cfg-list"><div class="spin">Загрузка…</div></div></div>
-<div style="display:flex;gap:12px;margin-top:16px"><button class="mode-btn" onclick="updateSub()">Обновить подписку</button><button class="mode-btn" onclick="upgradeArgus()">Обновить Argus-K</button></div>
+<div style="display:flex;gap:12px;margin-top:16px;flex-wrap:wrap"><button class="mode-btn" onclick="updateSub()">Обновить подписку</button><button class="mode-btn" onclick="upgradeArgus()">Обновить Argus-K</button></div>
 </section>
 
 <section id="page-diag" class="page">
-<h1 class="page-title">Диагностика</h1>
-<div style="margin-bottom:12px"><button class="mode-btn" style="flex:0 0 auto;padding:10px 20px" onclick="runDiag()">Запустить диагностику</button></div>
+<h1 class="page-stitle page-title">Диагностика</h1>
+<div style="margin-bottom:12px"><button class="mode-btn" style="flex:0 0 auto;padding:11px 22px" onclick="runDiag()">Запустить диагностику</button></div>
 <div id="diag-out"><div class="spin">Нажмите «Запустить диагностику».</div></div>
 </section>
 
@@ -639,7 +673,7 @@ const TUNING=[
 const SEC={subscription:'Подписка (Happ)',telegram:'Telegram',routing:'Маршрутизация',network:'Сеть',dpi:'Обходчик DPI',tuning:'Тюнинг'};
 const form=document.getElementById('f');
 
-function toast(m,ok){const t=document.getElementById('toast');t.textContent=m;t.className=ok?'ok':'err';t.style.opacity=1;setTimeout(()=>t.style.opacity=0,3500)}
+function toast(m,ok){const t=document.getElementById('toast');t.textContent=m;t.className=(ok?'ok':'err')+' show';setTimeout(()=>t.classList.remove('show'),3500)}
 function fmtB(n){if(n==null)n=0;const u=['B','KB','MB','GB','TB'];let i=0;while(n>=1024&&i<4){n/=1024;i++}return n.toFixed(n<10&&i>0?2:0)+' '+u[i]}
 
 function toggleMenu(){document.getElementById('sider').classList.toggle('open');document.getElementById('backdrop').classList.toggle('show')}
@@ -654,7 +688,7 @@ function mkRow(f){const r=document.createElement('div');r.className='row';const 
  else{const i=document.createElement('input');i.id='f_'+f.key;i.type=f.type==='password'?'password':(f.type==='num'?'number':'text');r.appendChild(i)}
  return r}
 function secCard(title){const c=document.createElement('div');c.className='card';c.style.marginTop='16px';const h=document.createElement('div');h.className='hd';h.textContent=title;c.appendChild(h);const b=document.createElement('div');b.className='bd';c.appendChild(b);return [c,b]}
-function chatCard(){const c=document.createElement('div');c.className='card';c.style.marginTop='16px';const h=document.createElement('div');h.className='hd';h.textContent='Доступ к Telegram-боту';c.appendChild(h);const b=document.createElement('div');b.className='bd';b.innerHTML='<div class="lbl" style="font-size:12px;color:#8c8c8c;margin-bottom:10px;line-height:1.5">ID чатов, которым разрешено управлять ботом. Узнать свой ID: напишите @userinfobot в Telegram. После изменения — автоперезапуск.</div><div style="display:flex;gap:8px;margin-bottom:12px"><input type="text" id="chat-input" placeholder="515275977" style="flex:1;padding:8px 10px;border-radius:6px;border:1px solid #303030;background:#0a0a0a;color:#e6e9ef;font-size:13px;outline:none"><button class="mode-btn" style="flex:0 0 auto;padding:8px 16px" onclick="addChat()">Добавить</button></div><div id="chat-list" class="spin">Загрузка…</div>';c.appendChild(b);return c}
+function chatCard(){const c=document.createElement('div');c.className='card';c.style.marginTop='16px';const h=document.createElement('div');h.className='hd';h.textContent='Доступ к Telegram-боту';c.appendChild(h);const b=document.createElement('div');b.className='bd';b.innerHTML='<div style="font-size:12px;color:var(--dim2);margin-bottom:12px;line-height:1.6">ID чатов, которым разрешено управлять ботом. Узнать свой ID: напишите @userinfobot в Telegram. После изменения — автоперезапуск.</div><div style="display:flex;gap:8px;margin-bottom:12px"><input type="text" id="chat-input" placeholder="515275977" style="flex:1;padding:9px 12px;border-radius:8px;border:1px solid rgba(148,163,184,.2);background:rgba(8,12,20,.5);color:var(--txt);font-size:13px;outline:none"><button class="mode-btn" style="flex:0 0 auto;padding:9px 16px" onclick="addChat()">Добавить</button></div><div id="chat-list" class="spin">Загрузка…</div>';c.appendChild(b);return c}
 ['subscription','telegram','routing','network','dpi'].forEach(k=>{const [c,b]=secCard(SEC[k]);FIELDS.filter(f=>f.s===k).forEach(f=>b.appendChild(mkRow(f)));form.appendChild(c);if(k==='telegram')form.appendChild(chatCard())});
 const det=document.createElement('details');det.style.marginTop='16px';det.innerHTML='<summary>Тюнинг (расширенные параметры)</summary>';
 const [tc,tb]=secCard(SEC.tuning);TUNING.forEach(f=>{tb.appendChild(mkRow(Object.assign({},f,{type:'num',s:'tuning'})))});det.appendChild(tc);form.appendChild(det);
@@ -680,10 +714,10 @@ async function loadConfigs(){const j=await(await fetch(location.pathname+'?actio
   const b=document.createElement('button');b.textContent='Переключить';b.onclick=()=>{fetch(location.pathname+'?action=switch',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:nm})}).then(r=>r.json()).then(x=>{toast(x.ok?'Переключаем…':'Ошибка: '+x.error,x.ok);setTimeout(loadConfigs,1500)})};
   d.appendChild(nmEl);d.appendChild(p);d.appendChild(b);el.appendChild(d)});
  doPing()}
-async function doPing(){try{const j=await(await fetch(location.pathname+'?action=ping')).json();for(const k in (j.pings||{})){const el=document.getElementById('ping_'+k);if(!el)continue;const v=j.pings[k];el.textContent=(v==null||v<0)?'—':v+' ms';el.style.color=(v==null||v<0)?'#595959':(v<100?'#52c41a':(v<250?'#faad14':'#ff4d4f'))}}catch(e){}}
+async function doPing(){try{const j=await(await fetch(location.pathname+'?action=ping')).json();for(const k in (j.pings||{})){const el=document.getElementById('ping_'+k);if(!el)continue;const v=j.pings[k];el.textContent=(v==null||v<0)?'—':v+' ms';el.style.color=(v==null||v<0)?'var(--dim2)':(v<100?'var(--grn)':(v<250?'var(--amb)':'var(--red)'))}}catch(e){}}
 
 function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
-function renderDiag(el,txt){const L=(txt||'').split('\n');let h='',cur=null,secs=[],summ=[];for(const ln of L){const m=ln.match(/^=== (.+) ===$/);if(m){if(cur)secs.push(cur);cur={t:m[1],it:[]};continue}if(/^=+$/.test(ln.trim())){if(cur){secs.push(cur);cur=null}continue}if(!ln.trim())continue;if(cur)cur.it.push(ln);else if(ln.includes('ВСЁ В ПОРЯДКЕ')||ln.includes('Ошибок:')||ln.includes('Предупреждений:'))summ.push(ln)}if(cur)secs.push(cur);if(summ.length){const c=summ[0].includes('❌')?'err':summ[0].includes('⚠️')?'warn':'ok';h+='<div class="card" style="margin-top:12px"><div class="bd" style="padding:16px"><div class="dg '+c+'" style="font-size:15px;font-weight:600">'+esc(summ.join(' ').replace(/^\s+/,''))+'</div></div></div>'}for(const s of secs){h+='<div class="card" style="margin-top:12px"><div class="hd">'+esc(s.t)+'</div><div class="bd" style="padding:8px 16px">';for(const it of s.it){const c=it.includes('❌')?'err':it.includes('⚠️')?'warn':it.includes('✅')?'ok':it.includes('ℹ️')?'info':'plain';h+='<div class="dg '+c+'">'+esc(it.replace(/^\s+/,''))+'</div>'}h+='</div></div>'}el.innerHTML=h||'<div class="spin">Нет данных</div>'}
+function renderDiag(el,txt){const L=(txt||'').split('\n');let h='',cur=null,secs=[],summ=[];for(const ln of L){const m=ln.match(/^=== (.+) ===$/);if(m){if(cur)secs.push(cur);cur={t:m[1],it:[]};continue}if(/^=+$/.test(ln.trim())){if(cur){secs.push(cur);cur=null}continue}if(!ln.trim())continue;if(cur)cur.it.push(ln);else if(ln.includes('ВСЁ В ПОРЯДКЕ')||ln.includes('Ошибок:')||ln.includes('Предупреждений:'))summ.push(ln)}if(cur)secs.push(cur);if(summ.length){const c=summ[0].includes('❌')?'err':summ[0].includes('⚠️')?'warn':'ok';h+='<div class="card" style="margin-top:12px"><div class="bd" style="padding:16px"><div class="dg '+c+'" style="font-size:15px;font-weight:600">'+esc(summ.join(' ').replace(/^\s+/,''))+'</div></div></div>'}for(const s of secs){h+='<div class="card" style="margin-top:12px"><div class="hd">'+esc(s.t)+'</div><div class="bd" style="padding:8px 18px">';for(const it of s.it){const c=it.includes('❌')?'err':it.includes('⚠️')?'warn':it.includes('✅')?'ok':it.includes('ℹ️')?'info':'plain';h+='<div class="dg '+c+'">'+esc(it.replace(/^\s+/,''))+'</div>'}h+='</div></div>'}el.innerHTML=h||'<div class="spin">Нет данных</div>'}
 async function runDiag(){const out=document.getElementById('diag-out');out.innerHTML='<div class="spin">Выполняется…</div>';let j;try{j=await(await fetch(location.pathname+'?action=diag')).json()}catch(e){out.innerHTML='<div class="dg err">Ошибка сети</div>';return}renderDiag(out,j.report||'')}
 
 async function loadLog(){const j=await(await fetch(location.pathname+'?action=log')).json();document.getElementById('log-out').textContent=j.log||'(пусто)'}
@@ -692,9 +726,12 @@ const SAMPLES=[];let lastUp=null,lastDown=null;
 function drawChart(){const svg=document.getElementById('chart');const W=600,H=160;let max=1;SAMPLES.forEach(s=>{if(s.u>max)max=s.u;if(s.d>max)max=s.d});
  const px=i=>i/((SAMPLES.length-1)||1)*(W-6)+3;
  function area(key){if(SAMPLES.length<2)return '';let p='M'+px(0)+' '+(H-3-SAMPLES[0][key]/max*(H-20));for(let i=1;i<SAMPLES.length;i++)p+=' L'+px(i)+' '+(H-3-SAMPLES[i][key]/max*(H-20));p+=' L'+px(SAMPLES.length-1)+' '+(H-3)+' L'+px(0)+' '+(H-3)+' Z';return p}
- svg.innerHTML='<line x1="3" y1="'+(H-3)+'" x2="'+(W-3)+'" y2="'+(H-3)+'" stroke="#303030"/>'
-  +(SAMPLES.length>1?'<path d="'+area('d')+'" fill="rgba(24,144,255,.25)" stroke="#1890ff" stroke-width="1.5"/>':'')
-  +(SAMPLES.length>1?'<path d="'+area('u')+'" fill="rgba(19,194,194,.25)" stroke="#13c2c2" stroke-width="1.5"/>':'')}
+ const defs='<defs><linearGradient id="gu" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="rgba(0,216,214,.35)"/><stop offset="100%" stop-color="rgba(0,216,214,0)"/></linearGradient><linearGradient id="gd" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="rgba(59,130,246,.3)"/><stop offset="100%" stop-color="rgba(59,130,246,0)"/></linearGradient></defs>';
+ const grid='';for(let gy=20;gy<H-10;gy+=35){grid+'<line x1="3" y1="'+gy+'" x2="'+(W-3)+'" y2="'+gy+'" stroke="rgba(148,163,184,.06)"/>'}
+ svg.innerHTML=defs+grid
+  +'<line x1="3" y1="'+(H-3)+'" x2="'+(W-3)+'" y2="'+(H-3)+'" stroke="rgba(148,163,184,.15)"/>'
+  +(SAMPLES.length>1?'<path d="'+area('d')+'" fill="url(#gd)" stroke="#3b82f6" stroke-width="1.5"/>':'')
+  +(SAMPLES.length>1?'<path d="'+area('u')+'" fill="url(#gu)" stroke="#00d8d6" stroke-width="1.5"/>':'')}
 async function pollTraffic(){let j;try{j=await(await fetch(location.pathname+'?action=traffic')).json()}catch(e){return}
  if(j.error){document.getElementById('tr-err').textContent=j.error;return}document.getElementById('tr-err').textContent='';
  document.getElementById('tr-up').textContent=fmtB(j.up);document.getElementById('tr-down').textContent=fmtB(j.down);
@@ -709,17 +746,18 @@ async function logout(){await fetch(location.pathname+'?action=logout');location
 async function updateSub(){const r=await fetch(location.pathname+'?action=update',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});let j;try{j=await r.json()}catch(e){return}toast(j.ok?'Обновление подписки запущено':'Ошибка',!!j.ok)}
 async function upgradeArgus(){const r=await fetch(location.pathname+'?action=upgrade',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});let j;try{j=await r.json()}catch(e){return}toast(j.ok?'Самообновление запущено (см. лог)':'Ошибка',!!j.ok)}
 let ALL_DOMAINS=[];let DOMAINS_EXPANDED=false;
-function renderDomains(){const q=(document.getElementById('split-search').value||'').toLowerCase();const el=document.getElementById('split-list');const more=document.getElementById('split-more');let list=ALL_DOMAINS.filter(d=>d.toLowerCase().includes(q));if(!list.length){el.innerHTML='<div class="lbl" style="font-size:12px;color:#595959">Ничего не найдено</div>';more.style.display='none';return}const total=list.length;if(!DOMAINS_EXPANDED&&total>5)list=list.slice(0,5);el.innerHTML='';list.forEach(d=>{const row=document.createElement('div');row.className='cfg';const nm=document.createElement('span');nm.className='nm';nm.textContent=d;const b=document.createElement('button');b.textContent='Удалить';b.style.cssText='background:transparent;color:#ff4d4f;border:1px solid #ff4d4f';b.onclick=()=>delDomain(d);row.appendChild(nm);row.appendChild(b);el.appendChild(row)});if(total>5&&!q){more.style.display='block';more.innerHTML='<button class="mode-btn" style="flex:0 0 auto;padding:6px 16px" onclick="toggleDomains()">'+(DOMAINS_EXPANDED?'Свернуть':'Показать все ('+total+')')+'</button>'}else{more.style.display='none'}}
+function renderDomains(){const q=(document.getElementById('split-search').value||'').toLowerCase();const el=document.getElementById('split-list');const more=document.getElementById('split-more');let list=ALL_DOMAINS.filter(d=>d.toLowerCase().includes(q));if(!list.length){el.innerHTML='<div style="font-size:12px;color:var(--dim2)">Ничего не найдено</div>';more.style.display='none';return}const total=list.length;if(!DOMAINS_EXPANDED&&total>5)list=list.slice(0,5);el.innerHTML='';list.forEach(d=>{const row=document.createElement('div');row.className='cfg';const nm=document.createElement('span');nm.className='nm';nm.textContent=d;const b=document.createElement('button');b.textContent='Удалить';b.style.cssText='background:transparent;color:var(--red);border:1px solid var(--red)';b.onclick=()=>delDomain(d);row.appendChild(nm);row.appendChild(b);el.appendChild(row)});if(total>5&&!q){more.style.display='block';more.innerHTML='<button class="mode-btn" style="flex:0 0 auto;padding:7px 18px" onclick="toggleDomains()">'+(DOMAINS_EXPANDED?'Свернуть':'Показать все ('+total+')')+'</button>'}else{more.style.display='none'}}
 function toggleDomains(){DOMAINS_EXPANDED=!DOMAINS_EXPANDED;renderDomains()}
 async function loadDomains(){let j;try{j=await(await fetch(location.pathname+'?action=split')).json()}catch(e){return}ALL_DOMAINS=j.domains||[];renderDomains()}
 async function addDomain(){const d=document.getElementById('split-input').value.trim();if(!d){toast('Введите домен',false);return}let j;try{j=await(await fetch(location.pathname+'?action=splitadd',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({domain:d})})).json()}catch(e){return}if(j.ok){document.getElementById('split-input').value='';loadDomains();toast('Домен добавлен',true)}else{toast('Ошибка: '+(j.error||'?'),false)}}
 async function delDomain(d){let j;try{j=await(await fetch(location.pathname+'?action=splitdel',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({domain:d})})).json()}catch(e){return}if(j.ok){loadDomains();toast('Удалён',true)}else{toast('Ошибка',false)}}
-async function loadChats(){let j;try{j=await(await fetch(location.pathname+'?action=chats')).json()}catch(e){return}const el=document.getElementById('chat-list');el.innerHTML='';if(!j.chats||!j.chats.length){el.innerHTML='<div class="lbl" style="font-size:12px;color:#595959">Пока никого</div>';return}j.chats.forEach(c=>{const row=document.createElement('div');row.className='cfg';const nm=document.createElement('span');nm.className='nm';nm.textContent=c;const b=document.createElement('button');b.textContent='Удалить';b.style.cssText='background:transparent;color:#ff4d4f;border:1px solid #ff4d4f';b.onclick=()=>delChat(c);row.appendChild(nm);row.appendChild(b);el.appendChild(row)})}
+async function loadChats(){let j;try{j=await(await fetch(location.pathname+'?action=chats')).json()}catch(e){return}const el=document.getElementById('chat-list');el.innerHTML='';if(!j.chats||!j.chats.length){el.innerHTML='<div style="font-size:12px;color:var(--dim2)">Пока никого</div>';return}j.chats.forEach(c=>{const row=document.createElement('div');row.className='cfg';const nm=document.createElement('span');nm.className='nm';nm.textContent=c;const b=document.createElement('button');b.textContent='Удалить';b.style.cssText='background:transparent;color:var(--red);border:1px solid var(--red)';b.onclick=()=>delChat(c);row.appendChild(nm);row.appendChild(b);el.appendChild(row)})}
 async function addChat(){const c=document.getElementById('chat-input').value.trim();if(!c){toast('Введите chat id',false);return}let j;try{j=await(await fetch(location.pathname+'?action=chatadd',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat:c})})).json()}catch(e){return}if(j.ok){document.getElementById('chat-input').value='';loadChats();toast('Добавлен, перезапуск…',true)}else{toast('Ошибка: '+(j.error||'?'),false)}}
 async function delChat(c){let j;try{j=await(await fetch(location.pathname+'?action=chatdel',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat:c})})).json()}catch(e){return}if(j.ok){loadChats();toast('Удалён, перезапуск…',true)}else{toast('Ошибка',false)}}
 </script></body></html>
 HTML_BODY
 }
+
 
 # ============================ РОУТИНГ =======================================
 
