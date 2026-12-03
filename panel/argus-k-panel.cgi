@@ -274,26 +274,43 @@ do_chat_del() {
 
 # Измеряет TCP-латентность до сервера каждого конфига.
 run_ping() {
-    local out="$PING_OUT" name host port t ms key v first
-    mkdir -p /tmp/argus-k-panel
-    printf '{"ts":%s,"pings":{' "$(date +%s)" > "$out"
-    first=1
+    local out="$PING_OUT" d="/tmp/argus-k-panel" name host port pids i kpid n key ms v t first
+    mkdir -p "$d"
+    rm -f "$d"/ping_*.t "$d"/name_*.t
+    pids=""; i=0
     for f in "$CONFIG_DIR"/*.json; do
         [ -f "$f" ] || continue
         name=$(basename "$f"); name="${name#sub_}"; name="${name%.json}"
         host=$(jq -r '([.outbounds[]?.settings.vnext[]?.address, .outbounds[]?.settings.servers[]?.address] | map(select(length>0)) | .[0]) // ""' "$f" 2>/dev/null)
         port=$(jq -r '([.outbounds[]?.settings.vnext[]?.port, .outbounds[]?.settings.servers[]?.port] | map(select(. != null)) | .[0]) // ""' "$f" 2>/dev/null)
-        ms="x"
+        i=$((i+1))
+        printf '%s\n' "$name" > "$d/name_$i.t"
         if [ -n "$host" ] && [ -n "$port" ]; then
-            t=$(curl -o /dev/null -s -w "%{time_connect}" --connect-timeout 1 --max-time 2 "http://$host:$port/" 2>/dev/null)
-            ms=$(awk -v t="$t" 'BEGIN{if(t+0 > 0.0005) printf "%.0f", t*1000; else print "x"}')
+            # пинг в фоне (параллельно по всем конфигам)
+            curl -o /dev/null -s -w "%{time_connect}" --connect-timeout 1 --max-time 2 "http://$host:$port/" >"$d/ping_$i.t" 2>/dev/null &
+            pids="$pids $!"
+        else
+            printf 'x\n' > "$d/ping_$i.t"
         fi
+    done
+    # ждём все пинги, но не дольше ~3с: блокирующий DNS-резолв в РФ --max-time
+    # может не оборвать, поэтому висящий curl добиваем по таймауту.
+    ( sleep 3; for p in $pids; do kill "$p" 2>/dev/null; done ) &
+    kpid=$!
+    for p in $pids; do wait "$p" 2>/dev/null; done
+    kill "$kpid" 2>/dev/null
+    printf '{"ts":%s,"pings":{' "$(date +%s)" > "$out"
+    first=1; n=1
+    while [ $n -le $i ]; do
+        name=$(cat "$d/name_$n.t" 2>/dev/null)
+        t=$(cat "$d/ping_$n.t" 2>/dev/null)
+        ms=$(awk -v t="$t" 'BEGIN{if(t+0 > 0.0005) printf "%.0f", t*1000; else print "x"}')
         key=$(printf '%s' "$name" | jq -R . 2>/dev/null)
         [ -z "$key" ] && key=$(printf '"%s"' "$name")
-        if [ "$ms" = "x" ]; then v="null"; else v="$ms"; fi
+        [ "$ms" = "x" ] && v="null" || v="$ms"
         [ $first -eq 0 ] && printf ',' >> "$out"
         printf '%s:%s' "$key" "$v" >> "$out"
-        first=0
+        first=0; n=$((n+1))
     done
     printf '}}\n' >> "$out"
 }
