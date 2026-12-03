@@ -524,6 +524,41 @@ pre.log{background:rgba(8,12,20,.7);border:1px solid var(--line);border-radius:1
 .tbar .upv .v{font-size:26px;font-weight:700;letter-spacing:-.02em;margin-top:2px}
 .tbar .upv .v.tu{color:#3b82f6}.tbar .upv .v.td{color:var(--cy)}
 .tbar .upv .u{font-size:12px;color:var(--dim2);margin-top:6px}
+html,body{max-width:100%;overflow-x:hidden}
+.card,.card .bd,.row,.cfg,.stat,.content,.main{min-width:0}
+.row input,.row select{min-width:0;width:100%}
+.cfg .nm{min-width:0;word-break:break-all;flex:1 1 auto;padding-right:8px}
+.cfg button,.ping{flex:0 0 auto}
+.stat .val{word-break:break-word}
+svg#chart{max-width:100%;display:block}
+@media(max-width:900px){
+.content{padding:16px}
+.header{padding:0 14px;height:56px}
+.grid-4,.grid-3{grid-template-columns:repeat(2,1fr)}
+.grid-2{grid-template-columns:1fr}
+.sider{left:-260px;visibility:hidden}.sider.open{left:0;visibility:visible}
+h1.page-title{font-size:19px;margin-bottom:16px}
+.tbar .upv{min-width:0;flex:1 1 120px}
+.tbar .upv .v{font-size:22px}
+.mode-btn{flex:1 1 calc(50% - 10px);min-width:0;padding:12px 8px;font-size:13px}
+}
+@media(max-width:520px){
+.content{padding:12px}
+.grid-4{grid-template-columns:1fr 1fr;gap:10px}
+.stat{padding:14px}.stat .val{font-size:18px}
+.card .hd{padding:12px 14px;font-size:12px}.card .bd{padding:14px}
+.row{flex-direction:column;align-items:stretch;gap:6px}
+.row label{flex:0 0 auto;width:100%}
+.row .switch{align-self:flex-start}
+.cfg{flex-wrap:wrap;gap:8px;padding:12px 14px}
+.cfg .ping{order:2;margin-left:0;text-align:left}
+.crumbs{display:none}
+.mode-btn{flex:1 1 100%}
+.big-num{font-size:22px}
+pre.log{font-size:11px;padding:12px;max-height:55vh}
+.toast{left:12px;right:12px;transform:translateY(20px);width:auto}
+.toast.show{transform:translateY(0)}
+}
 </style></head><body>
 <div class="backdrop" id="backdrop" onclick="toggleMenu()"></div>
 <div class="layout">
@@ -614,7 +649,7 @@ pre.log{background:rgba(8,12,20,.7);border:1px solid var(--line);border-radius:1
 </section>
 
 <section id="page-diag" class="page">
-<h1 class="page-stitle page-title">Диагностика</h1>
+<h1 class="page-title">Диагностика</h1>
 <div style="margin-bottom:12px"><button class="mode-btn" style="flex:0 0 auto;padding:11px 22px" onclick="runDiag()">Запустить диагностику</button></div>
 <div id="diag-out"><div class="spin">Нажмите «Запустить диагностику».</div></div>
 </section>
@@ -727,7 +762,7 @@ function drawChart(){const svg=document.getElementById('chart');const W=600,H=16
  const px=i=>i/((SAMPLES.length-1)||1)*(W-6)+3;
  function area(key){if(SAMPLES.length<2)return '';let p='M'+px(0)+' '+(H-3-SAMPLES[0][key]/max*(H-20));for(let i=1;i<SAMPLES.length;i++)p+=' L'+px(i)+' '+(H-3-SAMPLES[i][key]/max*(H-20));p+=' L'+px(SAMPLES.length-1)+' '+(H-3)+' L'+px(0)+' '+(H-3)+' Z';return p}
  const defs='<defs><linearGradient id="gu" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="rgba(0,216,214,.35)"/><stop offset="100%" stop-color="rgba(0,216,214,0)"/></linearGradient><linearGradient id="gd" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="rgba(59,130,246,.3)"/><stop offset="100%" stop-color="rgba(59,130,246,0)"/></linearGradient></defs>';
- const grid='';for(let gy=20;gy<H-10;gy+=35){grid+'<line x1="3" y1="'+gy+'" x2="'+(W-3)+'" y2="'+gy+'" stroke="rgba(148,163,184,.06)"/>'}
+ let grid='';for(let gy=20;gy<H-10;gy+=35){grid+='<line x1="3" y1="'+gy+'" x2="'+(W-3)+'" y2="'+gy+'" stroke="rgba(148,163,184,.06)"/>'}
  svg.innerHTML=defs+grid
   +'<line x1="3" y1="'+(H-3)+'" x2="'+(W-3)+'" y2="'+(H-3)+'" stroke="rgba(148,163,184,.15)"/>'
   +(SAMPLES.length>1?'<path d="'+area('d')+'" fill="url(#gd)" stroke="#3b82f6" stroke-width="1.5"/>':'')
