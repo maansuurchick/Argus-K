@@ -4,13 +4,13 @@
 
 PANEL_CONF="/opt/etc/argus-k-panel.conf"
 DOCROOT="/opt/share/argus-k-panel"
-PORT="8081"; BIND="0.0.0.0"
+PORT="8085"; BIND="0.0.0.0"
 PIDFILE="/tmp/argus-k-panel/httpd.pid"
 LTCONF="/tmp/argus-k-panel/lighttpd.conf"
 
 [ -f "$PANEL_CONF" ] && . "$PANEL_CONF"
 # Порт/адрес берём из конфига панели (там PANEL_PORT/PANEL_BIND).
-PORT="${PANEL_PORT:-8081}"
+PORT="${PANEL_PORT:-8085}"
 BIND="${PANEL_BIND:-0.0.0.0}"
 
 mkdir -p "$DOCROOT/cgi-bin" "$(dirname "$PIDFILE")"

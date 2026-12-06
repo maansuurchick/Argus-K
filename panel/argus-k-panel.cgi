@@ -32,7 +32,7 @@ read_conf() {
 }
 PANEL_USER=$(read_conf PANEL_USER "$PANEL_CONF"); [ -z "$PANEL_USER" ] && PANEL_USER="admin"
 PANEL_PASSWORD=$(read_conf PANEL_PASSWORD "$PANEL_CONF")
-PANEL_PORT=$(read_conf PANEL_PORT "$PANEL_CONF"); [ -z "$PANEL_PORT" ] && PANEL_PORT="8081"
+PANEL_PORT=$(read_conf PANEL_PORT "$PANEL_CONF"); [ -z "$PANEL_PORT" ] && PANEL_PORT="8085"
 PANEL_BIND=$(read_conf PANEL_BIND "$PANEL_CONF"); [ -z "$PANEL_BIND" ] && PANEL_BIND="0.0.0.0"
 
 mkdir -p "$SESSION_DIR"
@@ -754,12 +754,14 @@ async function setMode(m){const r=await fetch(location.pathname+'?action=mode',{
 
 async function loadConfigs(){const j=await(await fetch(location.pathname+'?action=configs')).json();const el=document.getElementById('cfg-list');el.innerHTML='';
  if(!j.configs||!j.configs.length){el.innerHTML='<div class="spin">Конфигов нет</div>';return}
- j.configs.forEach(nm=>{const d=document.createElement('div');d.className='cfg';const nmEl=document.createElement('span');nmEl.className='nm';nmEl.textContent=nm;
+ j.configs.forEach(nm=>{const d=document.createElement('div');d.className='cfg';d.dataset.name=nm;const nmEl=document.createElement('span');nmEl.className='nm';nmEl.textContent=nm;
   if(nm===j.current){d.className='cfg current';nmEl.innerHTML+='<span class="cur">● текущий</span>';}
   const p=document.createElement('span');p.className='ping';p.id='ping_'+nm;p.textContent='…';
-  const b=document.createElement('button');b.textContent='Переключить';b.onclick=()=>{fetch(location.pathname+'?action=switch',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:nm})}).then(r=>r.json()).then(x=>{toast(x.ok?'Переключаем…':'Ошибка: '+x.error,x.ok);setTimeout(loadConfigs,1500)})};
+  const b=document.createElement('button');b.textContent='Переключить';b.onclick=()=>{fetch(location.pathname+'?action=switch',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:nm})}).then(r=>r.json()).then(x=>{toast(x.ok?'Переключаем…':'Ошибка: '+x.error,x.ok);if(x.ok){markCurrent(nm);pollConfigs(nm,0)}})};
   d.appendChild(nmEl);d.appendChild(p);d.appendChild(b);el.appendChild(d)});
  doPing()}
+function markCurrent(nm){document.querySelectorAll('#cfg-list .cfg').forEach(c=>{const on=c.dataset.name===nm;c.classList.toggle('current',on);const s=c.querySelector('.cur');if(s)s.remove();if(on){const sp=document.createElement('span');sp.className='cur';sp.textContent='● текущий';c.querySelector('.nm').appendChild(sp)}})}
+function pollConfigs(nm,n){if(n>20){loadConfigs();return}setTimeout(async()=>{let j;try{j=await(await fetch(location.pathname+'?action=configs')).json()}catch(e){loadConfigs();return}if(j.current===nm){loadConfigs();return}pollConfigs(nm,n+1)},1500)}
 async function doPing(){try{const j=await(await fetch(location.pathname+'?action=ping')).json();for(const k in (j.pings||{})){const el=document.getElementById('ping_'+k);if(!el)continue;const v=j.pings[k];el.textContent=(v==null||v<0)?'—':v+' ms';el.style.color=(v==null||v<0)?'var(--dim2)':(v<100?'var(--grn)':(v<250?'var(--amb)':'var(--red)'))}}catch(e){}}
 
 function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}

@@ -1082,10 +1082,10 @@ case "$WANT_PANEL" in
             echo "Не удалось установить HTTP-сервер."
             echo "Вручную: opkg update && opkg install lighttpd lighttpd-mod-cgi"
         else
-            printf "Порт панели [8081]: "
+            printf "Порт панели [8085]: "
             read PANEL_PORT
-            [ -z "$PANEL_PORT" ] && PANEL_PORT=8081
-            echo "$PANEL_PORT" | grep -qE '^[0-9]+$' || PANEL_PORT=8081
+            [ -z "$PANEL_PORT" ] && PANEL_PORT=8085
+            echo "$PANEL_PORT" | grep -qE '^[0-9]+$' || PANEL_PORT=8085
             printf "Пароль панели (Enter = без пароля): "
             read PANEL_PASSWORD
             PANEL_PASSWORD=$(printf '%s' "$PANEL_PASSWORD" | tr -cd 'A-Za-z0-9._-')
