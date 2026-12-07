@@ -1,6 +1,6 @@
 #!/bin/sh
 # ============================================================================
-# argus-k.sh  (v5.9.1)
+# argus-k.sh  (v5.9.2)
 # BusyBox ash / KeeneticOS + Entware.
 #
 # Argus-K — автоматическое управление Xray на роутерах Keenetic
@@ -1333,10 +1333,17 @@ set_xray_rules() {
 
     load_proxy_state
     if [ "$PROXY_STATE" = "on" ]; then
-        if [ "$TG_TUNNEL_ENABLED" = "yes" ]; then
-            $IPT_BIN -t nat -I PREROUTING 2 -j XRAY_PREROUTING
+        if is_main_xray_running; then
+            if [ "$TG_TUNNEL_ENABLED" = "yes" ]; then
+                $IPT_BIN -t nat -I PREROUTING 2 -j XRAY_PREROUTING
+            else
+                $IPT_BIN -t nat -I PREROUTING 1 -j XRAY_PREROUTING
+            fi
         else
-            $IPT_BIN -t nat -I PREROUTING 1 -j XRAY_PREROUTING
+            # fail-open: Xray мёртв — не оставляем редирект в пустоту,
+            # иначе весь LAN уходит в несуществующий порт и интернет пропадает.
+            PROXY_STATE="off"; save_proxy_state
+            log "set_xray_rules: Xray не запущен — редирект снят (fail-open)"
         fi
     fi
 
@@ -1345,6 +1352,14 @@ set_xray_rules() {
 }
 
 enable_redirect() {
+    # fail-open: не вешаем редирект в мёртвый порт, если Xray не слушает.
+    # Иначе весь LAN уходит в пустоту (интернет пропадает), а флаг
+    # proxy_state остаётся "on" и закрепляет блэкаут.
+    if ! is_main_xray_running; then
+        disable_redirect
+        log "enable_redirect: Xray не запущен — редирект НЕ включаю (fail-open)"
+        return 1
+    fi
     while $IPT_BIN -t nat -D PREROUTING -j XRAY_PREROUTING 2>/dev/null; do :; done
     if [ "$TG_TUNNEL_ENABLED" = "yes" ]; then
         $IPT_BIN -t nat -I PREROUTING 2 -j XRAY_PREROUTING
@@ -2073,7 +2088,7 @@ send_tg "🟢 Argus-K запущен (конфиг: $(basename "$CURRENT_CONFIG"
 start_background_monitor
 start_tg_poller
 
-log "=== Argus-K запущен (v5.9.1) ==="
+log "=== Argus-K запущен (v5.9.2) ==="
 sleep 10
 
 STATE="UNKNOWN"
