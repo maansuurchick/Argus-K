@@ -60,7 +60,7 @@ hdr "3. Основной скрипт"
 if [ -f "$ARGUS_FILE" ]; then
     if [ -x "$ARGUS_FILE" ]; then ok "исполняемый"; else err "не исполняемый"; ERRORS=$((ERRORS+1)); fi
     if sh -n "$ARGUS_FILE" 2>/dev/null; then ok "синтаксис OK"; else err "синтаксис ERROR"; ERRORS=$((ERRORS+1)); fi
-    for v in SUBSCRIPTION_URL TG_CHAT_IDS TG_TOKEN HAPP_HWID HAPP_UA_DEVICE_ID WAN_IF LOCAL_NET ROUTER_IP; do
+    for v in SUBSCRIPTION_URL TG_CHAT_IDS TG_TOKEN HAPP_HWID WAN_IF LOCAL_NET ROUTER_IP; do
         val=$(grep "^${v}=" "${CFG_FILE:-$ARGUS_FILE}" | head -1 | cut -d'=' -f2- | tr -d '"')
         if [ -z "$val" ] || echo "$val" | grep -q "ВСТАВЬТЕ_"; then
             err "$v не заполнено"; ERRORS=$((ERRORS+1))
@@ -68,6 +68,17 @@ if [ -f "$ARGUS_FILE" ]; then
             ok "$v заполнено"
         fi
     done
+    # UA: достаточно либо полной строки (HAPP_UA_STRING), либо ID (HAPP_UA_DEVICE_ID).
+    ua_id=$(grep "^HAPP_UA_DEVICE_ID=" "${CFG_FILE:-$ARGUS_FILE}" | head -1 | cut -d'=' -f2- | tr -d '"')
+    ua_str=$(grep "^HAPP_UA_STRING=" "${CFG_FILE:-$ARGUS_FILE}" | head -1 | cut -d'=' -f2- | tr -d '"')
+    ua_ok=0
+    if [ -n "$ua_id" ] && ! echo "$ua_id" | grep -q "ВСТАВЬТЕ_"; then ua_ok=1; fi
+    if [ -n "$ua_str" ] && ! echo "$ua_str" | grep -q "ВСТАВЬТЕ_"; then ua_ok=1; fi
+    if [ "$ua_ok" -eq 1 ]; then
+        ok "HAPP_UA (Device ID или полная строка) заполнено"
+    else
+        err "HAPP_UA не заполнено (ни HAPP_UA_DEVICE_ID, ни HAPP_UA_STRING)"; ERRORS=$((ERRORS+1))
+    fi
 else
     err "не найден: $ARGUS_FILE"; ERRORS=$((ERRORS+1))
 fi

@@ -1,6 +1,6 @@
 #!/bin/sh
 # ============================================================================
-# argus-k.sh  (v5.9.5)
+# argus-k.sh  (v5.9.6)
 # BusyBox ash / KeeneticOS + Entware.
 #
 # Argus-K — автоматическое управление Xray на роутерах Keenetic
@@ -2103,7 +2103,7 @@ send_tg "🟢 Argus-K запущен (конфиг: $(basename "$CURRENT_CONFIG"
 start_background_monitor
 start_tg_poller
 
-log "=== Argus-K запущен (v5.9.5) ==="
+log "=== Argus-K запущен (v5.9.6) ==="
 sleep 10
 
 STATE="UNKNOWN"
