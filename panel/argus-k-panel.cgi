@@ -90,7 +90,8 @@ validate_field() {
     case "$k" in
         SUBSCRIPTION_URL) [ -z "$v" ] || printf '%s' "$v" | grep -qE '^https?://' || return 1 ;;
         TG_TOKEN) [ -z "$v" ] || printf '%s' "$v" | grep -qE '^[0-9]{8,12}:[A-Za-z0-9_-]{30,}$' || return 1 ;;
-        TG_CHAT_IDS|EXCLUDED_IPS) [ -z "$v" ] || printf '%s' "$v" | grep -qE '^-?[0-9]+([[:space:]]+-?[0-9]+)*$' || return 1 ;;
+        TG_CHAT_IDS) [ -z "$v" ] || printf '%s' "$v" | grep -qE '^-?[0-9]+([[:space:]]+-?[0-9]+)*$' || return 1 ;;
+        EXCLUDED_IPS) [ -z "$v" ] || printf '%s' "$v" | grep -qE '^[0-9.]+([[:space:]]+[0-9.]+)*$' || return 1 ;;
         WHITELIST_CANARIES) [ -z "$v" ] || printf '%s' "$v" | grep -qE '^[0-9.]+([[:space:]]+[0-9.]+)*$' || return 1 ;;
         LOCAL_NET) [ -z "$v" ] || printf '%s' "$v" | grep -qE '^[0-9.]+/[0-9]+$' || return 1 ;;
         Z2K_TYPE) printf '%s' "$v" | grep -qE '^(none|nfqws|nfqws2|zapret|z2k|b4|z4r|custom)$' || return 1 ;;
@@ -374,23 +375,28 @@ do_traffic() {
 do_save() {
     authed || { error_json "не авторизован"; return; }
     [ -f "$CONF_FILE" ] || { error_json "config не найден"; return; }
-    local body k v
+    local body k v skipped=""
     body=$(head -c "$CLEN" 2>/dev/null)
     for k in $ALL_KEYS; do
         printf '%s' "$body" | jq -e --arg k "$k" 'has($k)' >/dev/null 2>&1 || continue
         v=$(printf '%s' "$body" | jq -r --arg k "$k" '.[$k] // empty' 2>/dev/null)
         [ -z "$v" ] && v=""
-        validate_field "$k" "$v" || { error_json "недопустимое значение: $k"; return; }
-    done
-    for k in $ALL_KEYS; do
-        printf '%s' "$body" | jq -e --arg k "$k" 'has($k)' >/dev/null 2>&1 || continue
-        v=$(printf '%s' "$body" | jq -r --arg k "$k" '.[$k] // empty' 2>/dev/null)
-        [ -z "$v" ] && v=""
-        set_conf_key "$k" "$v"
+        if validate_field "$k" "$v"; then
+            set_conf_key "$k" "$v"
+        else
+            # Не валим весь save из-за одного некорректного поля — пропускаем
+            # его, но сообщаем в ответе (иначе ползунок не сохраняется, если
+            # рядом закрался невалидный ключ).
+            if [ -n "$skipped" ]; then skipped="$skipped,$k"; else skipped="$k"; fi
+        fi
     done
     chmod 600 "$CONF_FILE"
     panel_cmd "restart"
-    ok_json ',"restarted":true'
+    if [ -n "$skipped" ]; then
+        ok_json ",\"restarted\":true,\"skipped\":\"$skipped\""
+    else
+        ok_json ',"restarted":true'
+    fi
 }
 
 # ============================ СТРАНИЦЫ ======================================
@@ -744,7 +750,7 @@ for(const f of FIELDS){const el=document.getElementById('f_'+f.key);if(!el)conti
 for(const f of TUNING){const el=document.getElementById('f_'+f.key);if(!el)continue;el.value=VALUES[f.key]||''}
 
 function collect(){const o={};for(const f of FIELDS){const el=document.getElementById('f_'+f.key);if(f.type==='toggle')o[f.key]=el.checked?'yes':'no';else o[f.key]=el.value}for(const f of TUNING){o[f.key]=document.getElementById('f_'+f.key).value}return o}
-async function save(){const r=await fetch(location.pathname+'?action=save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(collect())});let j;try{j=await r.json()}catch(e){toast('Ошибка сети',false);return}if(j.ok){toast('Сохранено, перезапуск…',true)}else{toast('Ошибка: '+(j.error||'?'),false)}}
+async function save(){const r=await fetch(location.pathname+'?action=save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(collect())});let j;try{j=await r.json()}catch(e){toast('Ошибка сети',false);return}if(j.ok){toast(j.skipped?('Сохранено (пропущено: '+j.skipped+')'):'Сохранено, перезапуск…',true)}else{toast('Ошибка: '+(j.error||'?'),false)}}
 
 async function refreshStatus(){let j;try{j=await(await fetch(location.pathname+'?action=status')).json()}catch(e){return}
  const xr=j.xray==='running';document.getElementById('st-xray').className='dot '+(xr?'ok':'err');document.getElementById('st-xray-t').textContent=xr?'Запущен':'Остановлен';
