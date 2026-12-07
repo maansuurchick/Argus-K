@@ -736,7 +736,7 @@ nav();
 (function(){const h=(location.hash||'').replace('#','');if(['dash','settings','configs','diag','log'].indexOf(h)>=0)go(h)}());
 
 function mkRow(f){const r=document.createElement('div');r.className='row'+(f.type==='toggle'?' tg':'');const l=document.createElement('label');l.textContent=f.label;r.appendChild(l);
- if(f.type==='toggle'){const sw=document.createElement('label');sw.className='switch';sw.innerHTML='<input type="checkbox" id="f_'+f.key+'"><span class="slider"></span>';r.appendChild(sw)}
+ if(f.type==='toggle'){const sw=document.createElement('label');sw.className='switch';sw.innerHTML='<input type="checkbox" id="f_'+f.key+'" onchange="toggleSave(\''+f.key+'\')"><span class="slider"></span>';r.appendChild(sw)}
  else if(f.type==='select'){const s=document.createElement('select');s.id='f_'+f.key;(f.opts||[]).forEach(o=>{const x=document.createElement('option');x.value=o;x.textContent=o;s.appendChild(x)});r.appendChild(s)}
  else{const i=document.createElement('input');i.id='f_'+f.key;i.type=f.type==='password'?'password':(f.type==='num'?'number':'text');r.appendChild(i)}
  return r}
@@ -750,7 +750,9 @@ for(const f of FIELDS){const el=document.getElementById('f_'+f.key);if(!el)conti
 for(const f of TUNING){const el=document.getElementById('f_'+f.key);if(!el)continue;el.value=VALUES[f.key]||''}
 
 function collect(){const o={};for(const f of FIELDS){const el=document.getElementById('f_'+f.key);if(f.type==='toggle')o[f.key]=el.checked?'yes':'no';else o[f.key]=el.value}for(const f of TUNING){o[f.key]=document.getElementById('f_'+f.key).value}return o}
-async function save(){const r=await fetch(location.pathname+'?action=save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(collect())});let j;try{j=await r.json()}catch(e){toast('Ошибка сети',false);return}if(j.ok){toast(j.skipped?('Сохранено (пропущено: '+j.skipped+')'):'Сохранено, перезапуск…',true)}else{toast('Ошибка: '+(j.error||'?'),false)}}
+async function saveOne(o){const r=await fetch(location.pathname+'?action=save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(o)});let j;try{j=await r.json()}catch(e){toast('Ошибка сети',false);return}if(j.ok){toast(j.skipped?('Сохранено (пропущено: '+j.skipped+')'):'Сохранено, перезапуск…',true)}else{toast('Ошибка: '+(j.error||'?'),false)}}
+function save(){saveOne(collect())}
+function toggleSave(k){const el=document.getElementById('f_'+k);const o={};o[k]=el.checked?'yes':'no';saveOne(o)}
 
 async function refreshStatus(){let j;try{j=await(await fetch(location.pathname+'?action=status')).json()}catch(e){return}
  const xr=j.xray==='running';document.getElementById('st-xray').className='dot '+(xr?'ok':'err');document.getElementById('st-xray-t').textContent=xr?'Запущен':'Остановлен';
