@@ -18,6 +18,7 @@ sed_escape_repl() {
 }
 
 HAPP_VERSION=""
+HAPP_UA_STRING=""
 
 # ============================================================
 # РЕЖИМ ОБНОВЛЕНИЯ: читаем текущие значения из конфига
@@ -32,6 +33,7 @@ load_current_value() {
 CUR_SUB_URL=$(load_current_value SUBSCRIPTION_URL)
 CUR_HWID=$(load_current_value HAPP_HWID)
 CUR_UA_ID=$(load_current_value HAPP_UA_DEVICE_ID)
+CUR_UA_STRING=$(load_current_value HAPP_UA_STRING)
 CUR_DEVICE_MODEL=$(load_current_value HAPP_DEVICE_MODEL)
 CUR_TG_TOKEN=$(load_current_value TG_TOKEN)
 CUR_TG_CHAT_IDS=$(load_current_value TG_CHAT_IDS)
@@ -622,16 +624,23 @@ if [ -z "$UA_ID" ]; then
         UA_ID=$(od -An -tu8 -N8 /dev/urandom 2>/dev/null | tr -d ' ')
         echo "  сгенерирован: $UA_ID"
     elif echo "$UA_ID" | grep -q '/'; then
-        # полная строка User-Agent: Happ/ВЕРСИЯ/Android/ID — берём и версию, и ID
-        PARSED_ID=$(printf '%s' "$UA_ID" | sed 's|.*/||')
-        PARSED_VER=$(printf '%s' "$UA_ID" | sed -n 's|^Happ/\([0-9][0-9.]*\)/.*|\1|p')
-        if echo "$PARSED_ID" | grep -qE '^[0-9]+$'; then
-            echo "  распознан ID: $PARSED_ID"
-            UA_ID="$PARSED_ID"
-        fi
-        if [ -n "$PARSED_VER" ]; then
-            echo "  распознана версия Happ: $PARSED_VER"
-            HAPP_VERSION="$PARSED_VER"
+        if echo "$UA_ID" | grep -q '^Happ/'; then
+            # Happ-формат: Happ/ВЕРСИЯ/Android/ID — выделяем версию и ID.
+            PARSED_ID=$(printf '%s' "$UA_ID" | sed 's|.*/||')
+            PARSED_VER=$(printf '%s' "$UA_ID" | sed -n 's|^Happ/\([0-9][0-9.]*\)/.*|\1|p')
+            if echo "$PARSED_ID" | grep -qE '^[0-9]+$'; then
+                echo "  распознан ID: $PARSED_ID"
+                UA_ID="$PARSED_ID"
+            fi
+            if [ -n "$PARSED_VER" ]; then
+                echo "  распознана версия Happ: $PARSED_VER"
+                HAPP_VERSION="$PARSED_VER"
+            fi
+        else
+            # Нестандартная строка (не Happ/...) — сохраняем целиком.
+            HAPP_UA_STRING="$UA_ID"
+            UA_ID=""
+            echo "  полная строка User-Agent сохранена как есть."
         fi
     fi
 fi
@@ -675,7 +684,11 @@ echo ""
 echo "============================================================"
 echo "  ПРОВЕРКА ПОДПИСКИ"
 echo "============================================================"
-UA="Happ/${HAPP_VERSION:-4.3.0}/Android/$UA_ID"
+if [ -n "$HAPP_UA_STRING" ]; then
+    UA="$HAPP_UA_STRING"
+else
+    UA="Happ/${HAPP_VERSION:-4.3.0}/Android/$UA_ID"
+fi
 TMP_SUB="/tmp/argus_test_sub.$$"
 
 HTTP_CODE=$(curl -s -L --compressed -o "$TMP_SUB" -w "%{http_code}" \
@@ -1147,6 +1160,7 @@ ESC_SUB_URL=$(sed_escape_repl "$SUB_URL")
 ESC_HWID=$(sed_escape_repl "$HWID")
 ESC_HAPP_VERSION=$(sed_escape_repl "$HAPP_VERSION")
 ESC_UA_ID=$(sed_escape_repl "$UA_ID")
+ESC_UA_STRING=$(sed_escape_repl "$HAPP_UA_STRING")
 ESC_DEVICE_MODEL=$(sed_escape_repl "$DEVICE_MODEL")
 ESC_Z2K_TYPE=$(sed_escape_repl "$Z2K_TYPE")
 ESC_Z2K_INIT=$(sed_escape_repl "$Z2K_INIT")
@@ -1165,6 +1179,7 @@ sed -i \
   -e "s|^HAPP_HWID=.*|HAPP_HWID=\"$ESC_HWID\"|" \
   -e "s|^HAPP_VERSION=.*|HAPP_VERSION=\"$ESC_HAPP_VERSION\"|" \
   -e "s|^HAPP_UA_DEVICE_ID=.*|HAPP_UA_DEVICE_ID=\"$ESC_UA_ID\"|" \
+  -e "s|^HAPP_UA_STRING=.*|HAPP_UA_STRING=\"$ESC_UA_STRING\"|" \
   -e "s|^HAPP_DEVICE_MODEL=.*|HAPP_DEVICE_MODEL=\"$ESC_DEVICE_MODEL\"|" \
   -e "s|^Z2K_TYPE=.*|Z2K_TYPE=\"$ESC_Z2K_TYPE\"|" \
   -e "s|^Z2K_INIT=.*|Z2K_INIT=\"$ESC_Z2K_INIT\"|" \

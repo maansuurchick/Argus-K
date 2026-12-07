@@ -1,6 +1,6 @@
 #!/bin/sh
 # ============================================================================
-# argus-k.sh  (v5.9.3)
+# argus-k.sh  (v5.9.4)
 # BusyBox ash / KeeneticOS + Entware.
 #
 # Argus-K — автоматическое управление Xray на роутерах Keenetic
@@ -44,6 +44,7 @@ SUBSCRIPTION_URL="${SUBSCRIPTION_URL:-}"
 HAPP_HWID="${HAPP_HWID:-}"
 HAPP_VERSION="${HAPP_VERSION:-4.3.0}"
 HAPP_UA_DEVICE_ID="${HAPP_UA_DEVICE_ID:-}"
+HAPP_UA_STRING="${HAPP_UA_STRING:-}"
 HAPP_DEVICE_MODEL="${HAPP_DEVICE_MODEL:-Android Device}"
 HAPP_DEVICE_NAME="${HAPP_DEVICE_NAME:-Android Device}"
 HAPP_VER_OS="${HAPP_VER_OS:-15}"
@@ -549,7 +550,7 @@ update_configs_from_subscription() {
         return 1
     fi
 
-    local UA="Happ/$HAPP_VERSION/Android/$HAPP_UA_DEVICE_ID"
+    local UA="${HAPP_UA_STRING:-Happ/$HAPP_VERSION/Android/$HAPP_UA_DEVICE_ID}"
     log "HWID: $HAPP_HWID, UA: $UA"
 
     local PROXY_OPT=""
@@ -2102,7 +2103,7 @@ send_tg "🟢 Argus-K запущен (конфиг: $(basename "$CURRENT_CONFIG"
 start_background_monitor
 start_tg_poller
 
-log "=== Argus-K запущен (v5.9.3) ==="
+log "=== Argus-K запущен (v5.9.4) ==="
 sleep 10
 
 STATE="UNKNOWN"
