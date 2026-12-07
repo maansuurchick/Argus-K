@@ -1,6 +1,6 @@
 #!/bin/sh
 # ============================================================================
-# argus-k.sh  (v5.9.2)
+# argus-k.sh  (v5.9.3)
 # BusyBox ash / KeeneticOS + Entware.
 #
 # Argus-K — автоматическое управление Xray на роутерах Keenetic
@@ -851,18 +851,32 @@ start_main_xray() {
     return 1
 }
 switch_config() {
-    local next=$(pick_next_config)
-    [ -z "$next" ] && { log "switch_config: нет кандидатов"; return 1; }
-    log "Переключение на $next"
-    kill_main_xray
-    if start_main_xray "$next"; then
-        set_xray_rules
-        load_proxy_state
-        [ "$PROXY_STATE" = "on" ] && enable_redirect
-        send_tg "🔄 Argus-K: конфиг VPN переключен на $(basename "$next")"
-        return 0
-    fi
-    send_tg "❌ Argus-K: не удалось запустить Xray с $(basename "$next")"
+    # Перебираем ВСЕ живые конфиги, а не один «следующий»: если конфиг
+    # сразу после текущего тоже мёртв, старый код застревал на нём и не
+    # добирался до остальных живых — Xray оставался выключенным при живых
+    # конфигах в списке. Пробуем каждый, пока один не стартует.
+    local list=$(get_live_config_list)
+    [ -z "$list" ] && list=$(get_config_list)
+    local next tried=0
+    OLD_IFS="$IFS"; IFS='
+'
+    for next in $list; do
+        [ "$next" = "$CURRENT_CONFIG" ] && continue
+        tried=1
+        log "Переключение на $next"
+        kill_main_xray
+        if start_main_xray "$next"; then
+            IFS="$OLD_IFS"
+            set_xray_rules
+            load_proxy_state
+            [ "$PROXY_STATE" = "on" ] && enable_redirect
+            send_tg "🔄 Argus-K: конфиг VPN переключен на $(basename "$next")"
+            return 0
+        fi
+    done
+    IFS="$OLD_IFS"
+    [ "$tried" -eq 0 ] && log "switch_config: нет кандидатов"
+    send_tg "❌ Argus-K: не удалось запустить Xray (перебраны все конфиги)"
     return 1
 }
 use_config_by_name() {
@@ -1340,10 +1354,11 @@ set_xray_rules() {
                 $IPT_BIN -t nat -I PREROUTING 1 -j XRAY_PREROUTING
             fi
         else
-            # fail-open: Xray мёртв — не оставляем редирект в пустоту,
-            # иначе весь LAN уходит в несуществующий порт и интернет пропадает.
-            PROXY_STATE="off"; save_proxy_state
-            log "set_xray_rules: Xray не запущен — редирект снят (fail-open)"
+            # Xray мёртв — не вешаем редирект в пустоту (иначе весь LAN
+            # уходит в несуществующий порт и интернет пропадает). Флаг
+            # proxy_state НЕ трогаем: он фиксирует намерение, и когда Xray
+            # поднимется, recovery главного цикла заново добавит правило.
+            log "set_xray_rules: Xray не запущен — редирект отложен"
         fi
     fi
 
@@ -1352,12 +1367,11 @@ set_xray_rules() {
 }
 
 enable_redirect() {
-    # fail-open: не вешаем редирект в мёртвый порт, если Xray не слушает.
-    # Иначе весь LAN уходит в пустоту (интернет пропадает), а флаг
-    # proxy_state остаётся "on" и закрепляет блэкаут.
+    # Не вешаем редирект в мёртвый порт: если Xray не слушает, откладываем
+    # включение (флаг proxy_state НЕ трогаем — при подъёме Xray правило
+    # добавится заново из recovery-блока главного цикла).
     if ! is_main_xray_running; then
-        disable_redirect
-        log "enable_redirect: Xray не запущен — редирект НЕ включаю (fail-open)"
+        log "enable_redirect: Xray не запущен — редирект отложен"
         return 1
     fi
     while $IPT_BIN -t nat -D PREROUTING -j XRAY_PREROUTING 2>/dev/null; do :; done
@@ -2088,7 +2102,7 @@ send_tg "🟢 Argus-K запущен (конфиг: $(basename "$CURRENT_CONFIG"
 start_background_monitor
 start_tg_poller
 
-log "=== Argus-K запущен (v5.9.2) ==="
+log "=== Argus-K запущен (v5.9.3) ==="
 sleep 10
 
 STATE="UNKNOWN"
