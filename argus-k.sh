@@ -1,6 +1,6 @@
 #!/bin/sh
 # ============================================================================
-# argus-k.sh  (v5.9.7)
+# argus-k.sh  (v5.9.8)
 # BusyBox ash / KeeneticOS + Entware.
 #
 # Argus-K — автоматическое управление Xray на роутерах Keenetic
@@ -1271,7 +1271,12 @@ setup_telegram_ipset() {
 }
 
 setup_tg_prerouting_chain() {
-    [ "$TG_TUNNEL_ENABLED" = "yes" ] || return 0
+    if [ "$TG_TUNNEL_ENABLED" != "yes" ]; then
+        # TG-туннель выключен — снимаем и цепочку, чтобы не оставался orphan.
+        $IPT_BIN -t nat -F XRAY_TG_PREROUTING 2>/dev/null
+        $IPT_BIN -t nat -X XRAY_TG_PREROUTING 2>/dev/null
+        return 0
+    fi
     local SERVERS_LOCAL=$(extract_server_ips)
 
     $IPT_BIN -t nat -F XRAY_TG_PREROUTING 2>/dev/null
@@ -1295,6 +1300,14 @@ setup_tg_prerouting_chain() {
 }
 
 set_xray_rules() {
+    # Панель меняет настройки через set_conf_key и шлёт «restart» БЕЗ перезапуска
+    # Argus-K, поэтому conf в памяти уже устарел. Перечитываем тумблер TG-туннеля
+    # напрямую из conf, иначе ползунок не снимает/не вешает iptables-правило.
+    if [ -f "$CONF_FILE" ]; then
+        local fresh_tg
+        fresh_tg=$(grep '^TG_TUNNEL_ENABLED=' "$CONF_FILE" 2>/dev/null | head -1 | cut -d'=' -f2- | tr -d '"')
+        [ -n "$fresh_tg" ] && TG_TUNNEL_ENABLED="$fresh_tg"
+    fi
     $IPT_BIN -t nat -F XRAY_PREROUTING 2>/dev/null; $IPT_BIN -t nat -X XRAY_PREROUTING 2>/dev/null
     $IPT_BIN -t nat -F XRAY_OUTPUT 2>/dev/null; $IPT_BIN -t nat -X XRAY_OUTPUT 2>/dev/null
     $IPT_BIN -t nat -N XRAY_PREROUTING
@@ -2103,7 +2116,7 @@ send_tg "🟢 Argus-K запущен (конфиг: $(basename "$CURRENT_CONFIG"
 start_background_monitor
 start_tg_poller
 
-log "=== Argus-K запущен (v5.9.7) ==="
+log "=== Argus-K запущен (v5.9.8) ==="
 sleep 10
 
 STATE="UNKNOWN"
